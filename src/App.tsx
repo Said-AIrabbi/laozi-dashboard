@@ -89,7 +89,7 @@ export default function App() {
       <SettingsProvider>
         <ImportProvider>
           <RoleProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
               <AppRoutes />
             </BrowserRouter>
           </RoleProvider>
