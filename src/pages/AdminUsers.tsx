@@ -406,7 +406,7 @@ export default function AdminUsers() {
         }}
       >
         <Title level={4} style={{ color: '#fff', margin: 0, fontSize: 18 }}>
-          🍲 荖子鍋 · 營運 BI Dashboard
+          🍲 營運 BI Dashboard
         </Title>
         <Tag style={{ background: COLORS.primaryMid, color: '#fff', border: 'none', fontWeight: 600 }}>
           {currentUser.name} · 系統管理員

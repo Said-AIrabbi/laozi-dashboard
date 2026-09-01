@@ -74,10 +74,10 @@ export default function Login() {
       <div style={{ textAlign: 'center', marginBottom: 32 }}>
         <div style={{ fontSize: 48, lineHeight: 1 }}>🍲</div>
         <Title level={2} style={{ color: '#fff', margin: '12px 0 4px', letterSpacing: 2 }}>
-          荖子鍋
+          營運 BI Dashboard
         </Title>
         <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 13 }}>
-          營運 BI Dashboard · 內部管理系統
+          內部管理系統
         </Text>
       </div>
 

@@ -1,4 +1,4 @@
-# 荖子鍋營運 BI Dashboard — 規格書
+# 營運 BI Dashboard — 規格書
 
 > 版本：v1.2　最後更新：2026-06-29
 
@@ -24,8 +24,8 @@
 
 ## 1. 專案概述
 
-**系統名稱：** 荖子鍋 · 營運 BI Dashboard  
-**目的：** 提供荖子鍋連鎖火鍋餐廳各層級管理者即時查閱分店營業數據、控管成本指標、以及月結報告的內部管理工具。  
+**系統名稱：** 營運 BI Dashboard  
+**目的：** 提供連鎖火鍋餐廳各層級管理者即時查閱分店營業數據、控管成本指標、以及月結報告的內部管理工具。  
 **使用對象：** 系統管理員（admin）、總監（director）、分區督導（supervisor）、門市店長（manager）  
 **目前門市：** 6 間（桃園區 4 間、新竹區 2 間）  
 **Demo 期間：** 2026 年 2 月（最新）、2026 年 1 月、2025 年 12 月
@@ -523,7 +523,7 @@ manager + 單店 → /store/:storeId
 ```
 位置：所有認證頁面頂部
 內容：
-  左：🍲 荖子鍋 · 營運 BI Dashboard
+  左：🍲 營運 BI Dashboard
   右：RoleSwitcher | 報表上傳（manager only）| 使用者管理（admin only）| 登出
 樣式：背景 #1F4E5F，白字
 ```
@@ -749,7 +749,7 @@ getLockedRegionIds(user): string[]
 
 ### exportStoreDetailExcel(store, detail, period)
 
-輸出：`荖子鍋_{門市}_{期間}_{日期}.xlsx`  
+輸出：`{門市}_{期間}_{日期}.xlsx`  
 格式：**月報表格式**，單一工作表，各區塊色彩區分：
 
 | 區塊 | 列 | 背景色 | 內容 |
@@ -764,7 +764,7 @@ getLockedRegionIds(user): string[]
 
 ### exportOverviewExcel(details, stores, period)
 
-輸出：`荖子鍋_全店月報_{期間}_{日期}.xlsx`  
+輸出：`全店月報_{期間}_{日期}.xlsx`  
 格式：**每間門市一個工作表**，格式同 exportStoreDetailExcel
 
 ---

@@ -90,7 +90,7 @@ function MallOverviewSection({
             </div>
             <MallPieChart
               key={effectiveId}
-              ownLabel={`荖子鍋${selectedStore.name}`}
+              ownLabel={selectedStore.name}
               ownRevenue={selectedDetail.revenue}
               competitors={selectedDetail.mall.competitors}
               mallName={selectedStore.mallName}
