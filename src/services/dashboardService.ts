@@ -2,7 +2,13 @@ import type { Region, Store, StoreMonthly, StoreDetail, User } from '../types';
 import { mockRegions } from '../mock/regions';
 import { mockStores } from '../mock/stores';
 import { mockMonthly } from '../mock/monthly';
-import { mockStoreDetails } from '../mock/storeDetails';
+import {
+  mockStoreDetails,
+  getMockDetail,
+  prevPeriod,
+  PERIODS,
+  LATEST_PERIOD,
+} from '../mock/storeDetails';
 import { getVisibleStores } from '../lib/permissions';
 
 export const dashboardService = {
@@ -25,22 +31,33 @@ export const dashboardService = {
     );
   },
 
-  getStoreDetail(storeId: string): StoreDetail | undefined {
-    return mockStoreDetails[storeId];
+  getStoreDetail(storeId: string, period: string = LATEST_PERIOD): StoreDetail | undefined {
+    return mockStoreDetails[period]?.[storeId];
+  },
+
+  /** 上月月報（供 KPI 較上月 delta）；無資料回傳 undefined */
+  getPrevStoreDetail(storeId: string, period: string): StoreDetail | undefined {
+    return getMockDetail(storeId, prevPeriod(period));
   },
 
   getStore(storeId: string): Store | undefined {
     return mockStores.find((s) => s.id === storeId);
   },
 
+  /** 可選期間（新 → 舊） */
   getPeriods(): string[] {
-    return ['2026-02', '2026-01', '2025-12'];
+    return PERIODS;
   },
 
-  /** Returns full StoreDetail for every store visible to the user */
-  getVisibleDetails(user: User): StoreDetail[] {
+  /** 目前未月結、可編輯的期間（月結後的過往月份唯讀） */
+  getOpenPeriod(): string {
+    return LATEST_PERIOD;
+  },
+
+  /** Returns full StoreDetail for every store visible to the user in the given period */
+  getVisibleDetails(user: User, period: string = LATEST_PERIOD): StoreDetail[] {
     return getVisibleStores(user, mockStores)
-      .map((s) => mockStoreDetails[s.id])
+      .map((s) => mockStoreDetails[period]?.[s.id])
       .filter((d): d is StoreDetail => d !== undefined);
   },
 };

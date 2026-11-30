@@ -6,10 +6,12 @@ import type { StoreDetail, Store } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { fmtNumber, fmtPct } from '../lib/format';
 import { achievementColor, bandColor, COLORS } from '../lib/colors';
+import { expenseTotal, voidSummary } from '../lib/metrics';
 
 interface Props {
   details: StoreDetail[];
   stores: Store[];
+  period: string;
 }
 
 interface Row {
@@ -19,8 +21,9 @@ interface Row {
   achieveRate: number;
   foodAmt: number;
   laborAmt: number;
-  lunchPots: number | null;
-  lunchPct: string | null;
+  voidCount: number;
+  voidAmt: number;
+  expense: number;
   prevFoodPct: string | null;
   prevLaborPct: string | null;
   prevAvgSpend: number | null;
@@ -44,15 +47,16 @@ const GETTERS: Record<string, (r: Row) => number> = {
   guests:         (r) => r.detail.guests,
   avgSpend:       (r) => r.detail.avgSpend,
   prevAvgSpend:   (r) => r.prevAvgSpend ?? -Infinity,
-  lunchPots:      (r) => r.lunchPots ?? -Infinity,
-  lunchPct:       (r) => parseFloat(r.lunchPct ?? '0') || 0,
+  offPeakRev:     (r) => r.detail.offPeakRevenue,
+  offPeakPct:     (r) => r.detail.offPeakPct,
   memberTotal:    (r) => r.detail.member.total,
   memberNew:      (r) => r.detail.member.newCount,
   memberSpend:    (r) => r.detail.member.spend,
   memberSpendPct: (r) => r.detail.member.spendPct,
-  voidCount:      (r) => r.detail.other.voidCount,
-  voidAmt:        (r) => r.detail.other.voidAmount,
-  wasteVeg:       (r) => r.detail.other.wasteVeg,
+  invoiceCount:   (r) => r.detail.invoiceCount,
+  voidCount:      (r) => r.voidCount,
+  voidAmt:        (r) => r.voidAmt,
+  expense:        (r) => r.expense,
 };
 
 const strokeCollator = new Intl.Collator('zh-u-co-stroke', { sensitivity: 'base' });
@@ -70,7 +74,7 @@ function pctTag(val: number, band: { min: number; max: number }) {
   return <span style={{ color, fontWeight: 700 }}>{fmtPct(val)}</span>;
 }
 
-export default function OverviewMetricsTable({ details, stores }: Props) {
+export default function OverviewMetricsTable({ details, stores, period }: Props) {
   const navigate = useNavigate();
   const { thresholds } = useSettings();
   const [sortCol, setSortCol] = useState<string | null>(null);
@@ -81,12 +85,10 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
   const rows: Row[] = details.map((d) => {
     const store = storeMap[d.storeId] ?? { id: d.storeId, name: d.storeId, regionId: '', managerName: '' };
     const achieveRate   = d.target > 0 ? d.revenue / d.target : 0;
-    const lunchPotsAna  = findAna(d, '午間鍋數')?.current;
-    const lunchPctAna   = findAna(d, '午間鍋佔比')?.current;
     const prevFoodAna   = findAna(d, '食材占比')?.prevMonth;
     const prevLaborAna  = findAna(d, '人事占比')?.prevMonth;
     const prevAvgAna    = findAna(d, '客單價')?.prevMonth;
-    const lastYearAna   = findAna(d, '營業額')?.lastYear;
+    const voids = voidSummary(d);
     return {
       key: d.storeId,
       store,
@@ -94,12 +96,13 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
       achieveRate,
       foodAmt:      Math.round(d.revenue * d.foodCostPct / 100),
       laborAmt:     Math.round(d.revenue * d.laborCostPct / 100),
-      lunchPots:    typeof lunchPotsAna === 'number' ? lunchPotsAna : null,
-      lunchPct:     typeof lunchPctAna  === 'string' ? lunchPctAna  : null,
+      voidCount:    voids.count,
+      voidAmt:      voids.amount,
+      expense:      expenseTotal(d),
       prevFoodPct:  typeof prevFoodAna  === 'string' ? prevFoodAna  : null,
       prevLaborPct: typeof prevLaborAna === 'string' ? prevLaborAna : null,
       prevAvgSpend: typeof prevAvgAna   === 'number' ? prevAvgAna   : null,
-      lastYearRev:  typeof lastYearAna  === 'number' ? lastYearAna  : null,
+      lastYearRev:  d.lastYearRevenue ?? null,
     };
   });
 
@@ -162,7 +165,7 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
       render: (_: string, row: Row) => (
         <span
           style={{ color: COLORS.primaryMid, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
-          onClick={() => navigate(`/store/${row.store.id}`)}
+          onClick={() => navigate(`/store/${row.store.id}?period=${period}`)}
         >
           {row.store.name}
         </span>
@@ -285,23 +288,22 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
       ],
     },
 
-    // ── 午間 ──────────────────────────────────────────────────────────
+    // ── 離峰（尖峰＝午 11–14 ＋ 晚 17–20，其餘為離峰） ──────────────
     {
-      title: '午間',
+      title: '離峰',
       onHeaderCell: () => ({ style: { ...HEADER_STYLE, background: '#d0ebd0' } }),
       children: [
         {
-          title: th('lunchPots', '午間鍋數'),
-          key: 'lunchPots', width: 80, align: 'right',
+          title: th('offPeakRev', '離峰營收'),
+          key: 'offPeakRev', width: 88, align: 'right',
           onHeaderCell: () => ({ style: HEADER_STYLE }),
-          render: (_: unknown, row: Row) =>
-            row.lunchPots !== null ? fmtNumber(row.lunchPots) : '—',
+          render: (_: unknown, row: Row) => fmtNumber(row.detail.offPeakRevenue),
         },
         {
-          title: th('lunchPct', '午間鍋估比'),
-          key: 'lunchPct', width: 86, align: 'center',
+          title: th('offPeakPct', '離峰占比'),
+          key: 'offPeakPct', width: 80, align: 'center',
           onHeaderCell: () => ({ style: HEADER_STYLE }),
-          render: (_: unknown, row: Row) => row.lunchPct ?? '—',
+          render: (_: unknown, row: Row) => fmtPct(row.detail.offPeakPct),
         },
       ],
     },
@@ -348,22 +350,28 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
       onHeaderCell: () => ({ style: { ...HEADER_STYLE, background: '#c8dcf8' } }),
       children: [
         {
+          title: th('invoiceCount', '發票數量'),
+          key: 'invoiceCount', width: 80, align: 'right',
+          onHeaderCell: () => ({ style: HEADER_STYLE }),
+          render: (_: unknown, row: Row) => fmtNumber(row.detail.invoiceCount),
+        },
+        {
           title: th('voidCount', '作廢張數'),
           key: 'voidCount', width: 80, align: 'right',
           onHeaderCell: () => ({ style: HEADER_STYLE }),
-          render: (_: unknown, row: Row) => fmtNumber(row.detail.other.voidCount),
+          render: (_: unknown, row: Row) => fmtNumber(row.voidCount),
         },
         {
           title: th('voidAmt', '作廢金額'),
           key: 'voidAmt', width: 82, align: 'right',
           onHeaderCell: () => ({ style: HEADER_STYLE }),
-          render: (_: unknown, row: Row) => fmtNumber(row.detail.other.voidAmount),
+          render: (_: unknown, row: Row) => fmtNumber(row.voidAmt),
         },
         {
-          title: th('wasteVeg', '損耗蔬菜kg'),
-          key: 'wasteVeg', width: 90, align: 'right',
+          title: th('expense', '其他支出'),
+          key: 'expense', width: 82, align: 'right',
           onHeaderCell: () => ({ style: HEADER_STYLE }),
-          render: (_: unknown, row: Row) => row.detail.other.wasteVeg,
+          render: (_: unknown, row: Row) => fmtNumber(row.expense),
         },
       ],
     },
@@ -387,7 +395,15 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
         const totalFoodAmt     = pageData.reduce((s, r) => s + r.foodAmt, 0);
         const totalLaborAmt    = pageData.reduce((s, r) => s + r.laborAmt, 0);
         const totalMemberSpend = pageData.reduce((s, r) => s + r.detail.member.spend, 0);
+        const totalOffPeak     = pageData.reduce((s, r) => s + r.detail.offPeakRevenue, 0);
+        const totalInvoices    = pageData.reduce((s, r) => s + r.detail.invoiceCount, 0);
+        const totalVoidCount   = pageData.reduce((s, r) => s + r.voidCount, 0);
+        const totalVoidAmt     = pageData.reduce((s, r) => s + r.voidAmt, 0);
+        const totalExpense     = pageData.reduce((s, r) => s + r.expense, 0);
+        const allHaveLastYear  = pageData.length > 0 && pageData.every((r) => r.lastYearRev !== null);
+        const totalLastYear    = pageData.reduce((s, r) => s + (r.lastYearRev ?? 0), 0);
         const avgRate = totalTarget > 0 ? totalRevenue / totalTarget : 0;
+        const pctOf = (n: number) => fmtPct(totalRevenue > 0 ? (n / totalRevenue) * 100 : 0);
 
         return (
           <Table.Summary.Row style={{ background: '#eef5fa', fontWeight: 700 }}>
@@ -399,29 +415,28 @@ export default function OverviewMetricsTable({ details, stores }: Props) {
                 {fmtPct(avgRate * 100)}
               </span>
             </Table.Summary.Cell>
-            <Table.Summary.Cell index={4}  align="right">—</Table.Summary.Cell>
+            <Table.Summary.Cell index={4}  align="right">{allHaveLastYear ? fmtNumber(totalLastYear) : '—'}</Table.Summary.Cell>
             <Table.Summary.Cell index={5}  align="right">{fmtNumber(totalFoodAmt)}</Table.Summary.Cell>
-            <Table.Summary.Cell index={6}  align="center">
-              {fmtPct(totalRevenue > 0 ? (totalFoodAmt / totalRevenue) * 100 : 0)}
-            </Table.Summary.Cell>
+            <Table.Summary.Cell index={6}  align="center">{pctOf(totalFoodAmt)}</Table.Summary.Cell>
             <Table.Summary.Cell index={7}  align="center">—</Table.Summary.Cell>
             <Table.Summary.Cell index={8}  align="right">{fmtNumber(totalLaborAmt)}</Table.Summary.Cell>
-            <Table.Summary.Cell index={9}  align="center">
-              {fmtPct(totalRevenue > 0 ? (totalLaborAmt / totalRevenue) * 100 : 0)}
-            </Table.Summary.Cell>
+            <Table.Summary.Cell index={9}  align="center">{pctOf(totalLaborAmt)}</Table.Summary.Cell>
             <Table.Summary.Cell index={10} align="center">—</Table.Summary.Cell>
             <Table.Summary.Cell index={11} align="right">{fmtNumber(totalGuests)}</Table.Summary.Cell>
-            <Table.Summary.Cell index={12} align="right">—</Table.Summary.Cell>
+            <Table.Summary.Cell index={12} align="right">
+              {totalGuests > 0 ? `$${fmtNumber(Math.round(totalRevenue / totalGuests))}` : '—'}
+            </Table.Summary.Cell>
             <Table.Summary.Cell index={13} align="right">—</Table.Summary.Cell>
-            <Table.Summary.Cell index={14} align="right">—</Table.Summary.Cell>
-            <Table.Summary.Cell index={15} align="right">—</Table.Summary.Cell>
+            <Table.Summary.Cell index={14} align="right">{fmtNumber(totalOffPeak)}</Table.Summary.Cell>
+            <Table.Summary.Cell index={15} align="center">{pctOf(totalOffPeak)}</Table.Summary.Cell>
             <Table.Summary.Cell index={16} align="right">—</Table.Summary.Cell>
             <Table.Summary.Cell index={17} align="right">—</Table.Summary.Cell>
             <Table.Summary.Cell index={18} align="right">{fmtNumber(totalMemberSpend)}</Table.Summary.Cell>
-            <Table.Summary.Cell index={19} align="center">—</Table.Summary.Cell>
-            <Table.Summary.Cell index={20} align="right">—</Table.Summary.Cell>
-            <Table.Summary.Cell index={21} align="right">—</Table.Summary.Cell>
-            <Table.Summary.Cell index={22} align="right">—</Table.Summary.Cell>
+            <Table.Summary.Cell index={19} align="center">{pctOf(totalMemberSpend)}</Table.Summary.Cell>
+            <Table.Summary.Cell index={20} align="right">{fmtNumber(totalInvoices)}</Table.Summary.Cell>
+            <Table.Summary.Cell index={21} align="right">{fmtNumber(totalVoidCount)}</Table.Summary.Cell>
+            <Table.Summary.Cell index={22} align="right">{fmtNumber(totalVoidAmt)}</Table.Summary.Cell>
+            <Table.Summary.Cell index={23} align="right">{fmtNumber(totalExpense)}</Table.Summary.Cell>
           </Table.Summary.Row>
         );
       }}

@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import type { StoreDetail, Store } from '../types';
+import { expenseTotal, voidSummary } from './metrics';
 
 // ── Color palette ─────────────────────────────────────────────────────────────
 const C = {
@@ -91,15 +92,14 @@ function buildStoreSheet(wb: ExcelJS.Workbook, store: Store, detail: StoreDetail
     ? `${(detail.revenue / detail.target * 100).toFixed(1)}%`
     : '#DIV/0!';
 
-  const lunchPotsAna = anaVal(detail, '午間鍋數');
-  const lunchPctAna  = anaVal(detail, '午間鍋佔比');
   const prevFoodAna  = anaVal(detail, '食材占比');
   const prevLaborAna = anaVal(detail, '人事占比');
   const prevAvgAna   = anaVal(detail, '客單價');
-  const lastYearAna  = anaVal(detail, '營業額');
   // 原始值直接取 analysis 的 original 欄位
   const origFoodPct  = prevFoodAna?.original  ?? '';
   const origAvgSpend = prevAvgAna?.original   ?? '';
+  const origLaborPct = prevLaborAna?.original ?? '';
+  const voids        = voidSummary(detail);
 
   // ── Row 1: Title ───────────────────────────────────────────────────────────
   ws.getRow(1).height = 30;
@@ -136,18 +136,17 @@ function buildStoreSheet(wb: ExcelJS.Workbook, store: Store, detail: StoreDetail
   set(ws, 4, 8, '上月人事占比',     C.ops.cell); set(ws, 4, 9, prevLaborAna?.prevMonth ?? '',        C.ops.cell);
 
   ws.getRow(5).height = 36;
-  set(ws, 5, 2, '去年同期實際營業額', C.ops.cell); set(ws, 5, 3, lastYearAna?.lastYear ?? '',        C.ops.cell);
+  set(ws, 5, 2, '去年同期實際營業額', C.ops.cell); set(ws, 5, 3, detail.lastYearRevenue ?? '—',      C.ops.cell);
   set(ws, 5, 4, '原始食材估比\n(不含活動)', C.ops.cell); set(ws, 5, 5, origFoodPct,                 C.ops.cell);
   set(ws, 5, 6, '原始客單價\n(不含活動)',   C.ops.cell); set(ws, 5, 7, origAvgSpend,                 C.ops.cell);
-  set(ws, 5, 8, '',                C.ops.cell); set(ws, 5, 9, '',                                    C.ops.cell);
+  set(ws, 5, 8, '原始人事占比\n(不含活動)', C.ops.cell); set(ws, 5, 9, origLaborPct,                 C.ops.cell);
 
-  ws.getRow(6).height = 22;
-  set(ws, 6, 2, '午間鍋數',  C.ops.cell);
-  set(ws, 6, 3, typeof lunchPotsAna?.current === 'number' ? lunchPotsAna.current : '', C.ops.cell);
-  set(ws, 6, 4, '午間鍋估比', C.ops.cell);
-  set(ws, 6, 5, lunchPctAna?.current ?? '', C.ops.cell);
-  set(ws, 6, 6, '', C.ops.cell); set(ws, 6, 7, '', C.ops.cell);
-  set(ws, 6, 8, '', C.ops.cell); set(ws, 6, 9, '', C.ops.cell);
+  ws.getRow(6).height = 36;
+  set(ws, 6, 2, '離峰營收',  C.ops.cell); set(ws, 6, 3, detail.offPeakRevenue,     C.ops.cell);
+  set(ws, 6, 4, '離峰占比',  C.ops.cell); set(ws, 6, 5, `${detail.offPeakPct}%`,   C.ops.cell);
+  set(ws, 6, 6, '發票數量',  C.ops.cell); set(ws, 6, 7, detail.invoiceCount,       C.ops.cell);
+  set(ws, 6, 8, 'Google 評論數\n累計/本月新增', C.ops.cell);
+  set(ws, 6, 9, `${detail.googleReviews.total} / ${detail.googleReviews.newCount}`, C.ops.cell);
 
   // ── Rows 7–8: 會員分析 ────────────────────────────────────────────────────
   ws.mergeCells('A7:A8');
@@ -175,32 +174,53 @@ function buildStoreSheet(wb: ExcelJS.Workbook, store: Store, detail: StoreDetail
   styleCell(ws.getCell('A9'), C.act.sec, { bold: true });
   fillRegion(ws, 9, 10, 1, C.act.sec);
 
+  // 活動商品品項 × 份數（2 列 × 4 欄，最多 8 項）
   const acts = detail.activities;
   for (let r = 0; r < 2; r++) {
     ws.getRow(9 + r).height = 36;
     for (let col = 0; col < 4; col++) {
       const act = acts[r * 4 + col];
       const baseCol = 2 + col * 2; // 2, 4, 6, 8
-      set(ws, 9 + r, baseCol,     act ? `${act.name}\n數量/金額` : '', C.act.cell);
-      set(ws, 9 + r, baseCol + 1, act ? `${act.qty} / ${act.amount}` : '', C.act.cell);
+      set(ws, 9 + r, baseCol,     act ? `${act.name}\n份數` : '', C.act.cell);
+      set(ws, 9 + r, baseCol + 1, act ? act.qty : '', C.act.cell);
     }
   }
 
-  // ── Row 11: 其他 ──────────────────────────────────────────────────────────
-  ws.getRow(11).height = 36;
-  set(ws, 11, 1, '其他', C.other.sec, { bold: true });
+  // ── Rows 11–13: 其他（其他支出 + 作廢 + 2 標獎金） ─────────────────────────
+  ws.mergeCells('A11:A13');
+  ws.getCell('A11').value = '其他';
+  styleCell(ws.getCell('A11'), C.other.sec, { bold: true });
+  fillRegion(ws, 11, 13, 1, C.other.sec);
 
-  const b = detail.other.staffMealBreakdown;
-  set(ws, 11, 2, '碎肉(kg)\n豬/牛', C.other.cell);
-  set(ws, 11, 3, `${detail.other.scrapPork} / ${detail.other.scrapBeef}`, C.other.cell);
-  set(ws, 11, 4, '員工餐(份)\n梅豬/五花/牛花', C.other.cell);
-  set(ws, 11, 5, b
-    ? `${b.plumPork} / ${b.belly} / ${b.beef}`
-    : String(detail.other.staffMeals), C.other.cell);
-  set(ws, 11, 6, '作廢張數\n張數/金額', C.other.cell);
-  set(ws, 11, 7, `${detail.other.voidCount} / ${detail.other.voidAmount}`, C.other.cell);
-  set(ws, 11, 8, '損耗蔬菜(kg)\n數量', C.other.cell);
-  set(ws, 11, 9, detail.other.wasteVeg, C.other.cell);
+  const otherCells: [string, ExcelJS.CellValue][] = [
+    ...detail.other.expenses.map((e): [string, ExcelJS.CellValue] => [e.name, e.amount]),
+    ['其他支出合計', expenseTotal(detail)],
+    ['作廢發票\n張數/金額', `${voids.count} / ${voids.amount}`],
+    ['2 標獎金\n預估業績', detail.bonusForecast ?? '待確認'],
+  ];
+  for (let r = 0; r < 3; r++) {
+    ws.getRow(11 + r).height = 30;
+    for (let col = 0; col < 4; col++) {
+      const item = otherCells[r * 4 + col];
+      const baseCol = 2 + col * 2;
+      set(ws, 11 + r, baseCol,     item ? item[0] : '', C.other.cell);
+      set(ws, 11 + r, baseCol + 1, item ? item[1] : '', C.other.cell);
+    }
+  }
+
+  // ── Row 15+: 作廢發票紀錄表 ──────────────────────────────────────────────
+  const VOID_START = 15;
+  ws.mergeCells(`A${VOID_START}:G${VOID_START}`);
+  ws.getCell(`A${VOID_START}`).value = '作廢發票紀錄表';
+  styleCell(ws.getCell(`A${VOID_START}`), C.other.sec, { bold: true, align: 'left' });
+  const VOID_HEAD = ['', '日期', '作廢號碼', '金額', '新開號碼', '原因', '經手人'];
+  VOID_HEAD.forEach((h, i) => { if (i > 0) set(ws, VOID_START + 1, i + 1, h, C.other.cell, { bold: true }); });
+  detail.other.voids.forEach((v, i) => {
+    const r = VOID_START + 2 + i;
+    [v.date, v.voidNo, v.amount, v.newNo ?? '—', v.reason, v.handler].forEach((val, c) =>
+      set(ws, r, c + 2, val, C.white),
+    );
+  });
 }
 
 // ── Download helper ───────────────────────────────────────────────────────────

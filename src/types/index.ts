@@ -48,6 +48,7 @@ export interface StoreMonthly {
   foodCostPct: number;
   laborCostPct: number;
   memberSpendPct: number;
+  lastYearRevenue?: number;  // 去年同月營業額；首年無資料時省略
 }
 
 export interface MetricCompare {
@@ -66,20 +67,43 @@ export interface MemberStats {
   spendPct: number;
 }
 
-export interface ActivityCoupon {
+/** 活動商品分析：特定活動商品品項的售出份數（品項清單可能隨檔期變動） */
+export interface ActivityItem {
+  name: string;   // 品項名稱（如「藍蟹」「A5 極上和牛」）
+  qty: number;    // 售出份數
+}
+
+/** 券別折讓（固定 8 種）。不再於「活動商品分析」呈現，保留供原始（不含活動）還原使用 */
+export interface CouponDiscount {
   name: string;
   qty: number;
+  amount: number;  // 折讓金額
+}
+
+/** 其他支出（雜支）單項 */
+export interface ExpenseItem {
+  name: string;    // SGS、地墊/消毒、公司菜、雞蛋、茶包、糖漿、濾心、制服溢支、其他雜支
   amount: number;
 }
 
+/** 作廢發票紀錄 */
+export interface VoidInvoice {
+  date: string;      // 'YYYY-MM-DD'
+  voidNo: string;    // 作廢號碼
+  amount: number;
+  newNo?: string;    // 新開號碼（未重開則省略）
+  reason: string;
+  handler: string;   // 經手人
+}
+
 export interface OtherItems {
-  scrapPork: number;
-  scrapBeef: number;
-  staffMeals: number;
-  staffMealBreakdown?: { plumPork: number; belly: number; beef: number };
-  voidCount: number;
-  voidAmount: number;
-  wasteVeg: number;
+  expenses: ExpenseItem[];
+  voids: VoidInvoice[];
+}
+
+export interface GoogleReviews {
+  total: number;     // 累計評論數
+  newCount: number;  // 本月新增
 }
 
 export interface FoodCategoryPct {
@@ -104,8 +128,15 @@ export interface StoreDetail extends StoreMonthly {
   trend: TrendPoint[];
   analysis: MetricCompare[];
   member: MemberStats;
-  activities: ActivityCoupon[];
+  activities: ActivityItem[];
+  coupons: CouponDiscount[];
   other: OtherItems;
+  /** 離峰營收：總營業額 − 尖峰（午 11–14、晚 17–20）營業額 */
+  offPeakRevenue: number;
+  offPeakPct: number;        // 離峰營收 ÷ 營業額 %
+  invoiceCount: number;      // 發票數量
+  bonusForecast: number | null;  // 2 標獎金預估業績（計算規則待客戶提供 → null）
+  googleReviews: GoogleReviews;
   foodCategories: FoodCategoryPct[];
   qualitative: QualitativeReport;
   mall: MallData;

@@ -1,6 +1,6 @@
 # 荖子鍋營運 BI Dashboard — 規格書
 
-> 版本：v1.2　最後更新：2026-06-29
+> 版本：v1.3　最後更新：2026-11-30（對齊 PRD v2.6）
 
 ---
 
@@ -66,6 +66,7 @@ src/
 ├── lib/
 │   ├── colors.ts              # 語意色彩常數與工具函式
 │   ├── format.ts              # 數字格式化工具
+│   ├── metrics.ts             # 衍生指標（作廢彙總、其他支出合計、期間格式）
 │   ├── permissions.ts         # 角色過濾邏輯
 │   └── exportExcel.ts         # Excel 匯出實作（ExcelJS）
 │
@@ -220,6 +221,7 @@ interface StoreMonthly {
   foodCostPct: number;     // 食材占比 %
   laborCostPct: number;    // 人事占比 %
   memberSpendPct: number;  // 會員消費占比 %
+  lastYearRevenue?: number; // 去年同月營業額；首年無資料時省略（UI 顯示「—」）
 }
 ```
 
@@ -232,11 +234,22 @@ interface StoreDetail extends StoreMonthly {
   trend: TrendPoint[];          // 近 6 個月趨勢
   analysis: MetricCompare[];    // 指標比較表
   member: MemberStats;          // 會員分析
-  activities: ActivityCoupon[]; // 活動商品（最多 8 項）
-  other: OtherItems;            // 其他數據
+  activities: ActivityItem[];   // 活動商品品項 × 份數
+  coupons: CouponDiscount[];    // 券別折讓（固定 8 種；不呈現於活動商品分析，保留供原始還原）
+  other: OtherItems;            // 其他支出（雜支）＋作廢發票紀錄
+  offPeakRevenue: number;       // 離峰營收 = 總營業額 − 尖峰（午 11–14、晚 17–20）營業額
+  offPeakPct: number;           // 離峰占比 %
+  invoiceCount: number;         // 發票數量
+  bonusForecast: number | null; // 2 標獎金預估業績（計算規則待客戶提供 → null，UI 顯示「—」）
+  googleReviews: GoogleReviews; // Google 評論數
   foodCategories: FoodCategoryPct[];  // 食材品項占比
   qualitative: QualitativeReport;     // 店長填報
   mall: MallData;               // 商場競爭分析資料
+}
+
+interface GoogleReviews {
+  total: number;     // 累計評論數
+  newCount: number;  // 本月新增
 }
 ```
 
@@ -274,7 +287,9 @@ interface MetricCompare {
 }
 ```
 
-現有指標：`營業額`、`食材占比`、`客單價`、`人事占比`、`午間鍋數`、`午間鍋佔比`
+現有指標：`營業額`、`食材占比`、`客單價`、`人事占比`、`離峰營收`、`離峰占比`（離峰兩列無「原始」欄）
+
+> 「原始（不含活動）」口徑（PRD §16.1a）：8 種券別以商品原價還原；原始人事占比 = 人事費用 ÷ 原始營業額。正式版 Phase 2 實作，prototype 為示意值。
 
 #### MemberStats
 
@@ -288,31 +303,55 @@ interface MemberStats {
 }
 ```
 
-#### ActivityCoupon
+#### ActivityItem（活動商品分析）
 
 ```typescript
-interface ActivityCoupon {
+interface ActivityItem {
+  name: string;   // 活動商品品項（如「藍蟹」「龍王鍋」「A5 極上和牛」）
+  qty: number;    // 售出份數
+}
+```
+
+- 現有品項：藍蟹、龍王鍋、A5 極上和牛、A5 特選和牛、紅蝦蝦滑鍋、蝦蝦干貝鍋
+- 品項清單可能隨檔期變動（是否固定待客戶確認）；Excel 匯出最多 8 項（2 列 × 4 欄）
+
+#### CouponDiscount（券別折讓）
+
+```typescript
+interface CouponDiscount {
   name: string;    // 券別名稱（如「95折」、「線上票券」）
   qty: number;     // 使用張數
   amount: number;  // 折讓金額
 }
 ```
 
-最多支援 8 項，分兩列排列於月報表格。
+固定 8 種。**不在畫面呈現**，資料保留供「原始（不含活動）」還原計算使用。
 
-#### OtherItems
+#### OtherItems（其他支出 + 作廢發票）
 
 ```typescript
+interface ExpenseItem {
+  name: string;    // SGS、地墊/消毒、公司菜、雞蛋、茶包、糖漿、濾心、制服溢支、其他雜支
+  amount: number;
+}
+
+interface VoidInvoice {
+  date: string;    // 'YYYY-MM-DD'
+  voidNo: string;  // 作廢號碼
+  amount: number;
+  newNo?: string;  // 新開號碼（未重開則省略）
+  reason: string;
+  handler: string; // 經手人
+}
+
 interface OtherItems {
-  scrapPork: number;   // 碎肉豬（kg）
-  scrapBeef: number;   // 碎肉牛（kg）
-  staffMeals: number;  // 員工餐（份）
-  staffMealBreakdown?: { plumPork: number; belly: number; beef: number };
-  voidCount: number;   // 作廢張數
-  voidAmount: number;  // 作廢金額
-  wasteVeg: number;    // 損耗蔬菜（kg）
+  expenses: ExpenseItem[];
+  voids: VoidInvoice[];
 }
 ```
+
+- 作廢張數 / 金額由 `voids` 彙總（`lib/metrics.ts` → `voidSummary()`）；其他支出合計見 `expenseTotal()`
+- 舊版碎肉（豬/牛）、員工餐、損耗蔬菜已移除（客戶 2026-11-30 裁示以新版範本為主）
 
 #### QualitativeReport
 
@@ -353,8 +392,9 @@ manager + 單店 → /store/:storeId
 **路徑：** `src/pages/Overview.tsx`
 
 **篩選器（Filter Bar）：**
-- 期間選擇（Select）：可選月份，預設 2026-02
+- 期間選擇（Select）：可選月份，預設最新月（2026-02）；切換後所有圖表與明細表改用該期資料
 - 分區篩選（Select）：督導鎖定自己的區，管理者可選「全部」
+- 點擊直條／店名進入分店月報時帶入目前期間（`/store/:id?period=YYYY-MM`）
 
 **上半部：4 個主要直條圖**
 
@@ -371,14 +411,15 @@ manager + 單店 → /store/:storeId
 
 **下半部：補充指標（3 個 Card + Tabs）**
 
-**Card 1** — 食材 · 人事 · 客單 · 午間
+**Card 1** — 費用 · 客單 · 離峰
 
 | Tab | 圖表類型 |
 |---|---|
-| 食材費用 | DetailBarChart（顏色依門檻帶） |
-| 人事費用 | DetailBarChart（顏色依門檻帶） |
+| 食材 & 人事費用 | CostGroupBarChart（顏色依門檻帶） |
 | 客單價（元） | DetailBarChart |
-| 午間鍋數 & 鍋估比（%） | DualAxisChart（左軸鍋數/右軸%）|
+| 離峰營收 & 占比（%） | DualAxisChart（左軸離峰營收/右軸%）|
+
+> 離峰：尖峰＝午餐 11:00–14:00 ＋ 晚餐 17:00–20:00，其餘營業時間為離峰。取代舊版「午間鍋數 / 估比」。
 
 **Card 2** — 會員
 
@@ -388,12 +429,15 @@ manager + 單店 → /store/:storeId
 | 本月新增會員 | DetailBarChart |
 | 會員消費金額 & 估比（%） | DualAxisChart |
 
-**Card 3** — 發票
+**Card 3** — 發票 · 其他支出 · 評論
 
 | Tab | 圖表類型 |
 |---|---|
+| 發票數量 | DetailBarChart |
 | （發票）作廢金額 | DetailBarChart |
 | （發票）作廢張數 | DetailBarChart |
+| 其他支出合計 | DetailBarChart |
+| Google 評論數 & 本月新增 | DualAxisChart（左軸累計/右軸新增） |
 
 **商場競爭分析 Section（Card 4，位於會員 Card 與發票 Card 之間）**
 
@@ -404,7 +448,15 @@ manager + 單店 → /store/:storeId
 
 **全店數據明細表（最底部）**
 
-- 23 欄位：門市、目標、營業額、達成率、去年同期、食材費/占比、人事費/占比、來客數、客單價、午間鍋數/估比、會員人數/新增/消費金額/估比、作廢張數/金額、損耗蔬菜
+- 24 欄（門市 + 23 個可排序欄位）：
+  - 業績分析：目標、實際營業額、達成率、去年同期
+  - 食材：食材費用、本月食材%、上月食材%
+  - 人事：人事費用、本月人事%、上月人事%
+  - 來客：來客數、客單價、上月客單價
+  - 離峰：離峰營收、離峰占比
+  - 會員：會員人數、本月新增、消費金額、消費估比
+  - 其他：發票數量、作廢張數、作廢金額、其他支出
+- 合計列：加總類欄位（目標、營業額、去年同期〔全店皆有資料時〕、費用、來客、離峰營收、會員消費、發票、作廢、其他支出）顯示合計；占比類以合計值重算
 - 預設排序：筆畫少→多（`Intl.Collator('zh-u-co-stroke')`）
 - **三段式排序：** 點一次=由高到低 ↓、點兩次=由低到高 ↑、點三次=回預設
 - 色彩：食材/人事占比依門檻帶著色；達成率依達成情況著色
@@ -413,15 +465,19 @@ manager + 單店 → /store/:storeId
 
 ---
 
-### 6.3 StoreDetail（分店月報）`/store/:storeId`
+### 6.3 StoreDetail（分店月報）`/store/:storeId?period=YYYY-MM`
 
 **路徑：** `src/pages/StoreDetail.tsx`
 
 **頁面頂部：**
 - 麵包屑返回（admin/supervisor 永遠顯示；多店 manager 顯示；單店 manager 隱藏）
 - 標題：`{店名} · 月會議報表`
-- 副標：年月 · 店長姓名
-- 右側：**匯出 Excel** 按鈕
+- **期間選擇器**（Select）：切換月份檢視歷史月報；選擇寫入 URL `?period=`（無效或未帶時用最新月）
+- 過往月份（已月結）顯示「🔒 已月結 · 唯讀」標籤
+- 副標：店長姓名
+- 右側：**匯出 Excel** 按鈕（匯出所選期間）
+
+**編輯權限：** 店長僅能編輯**未月結的當月**（`dashboardService.getOpenPeriod()`）之商場競爭與店長填報；過往月份所有角色唯讀。切換期間時以 `key` 重新掛載，未儲存的編輯內容會重置。
 
 **A 區：KPI 卡片（6 格）**
 
@@ -429,10 +485,13 @@ manager + 單店 → /store/:storeId
 |---|---|---|
 | 營業額 | NT$ 萬 | 達成率子標題 |
 | 達成率 | % | 顏色依達成情況 |
-| 食材占比 | % | 顏色依門檻帶 |
-| 人事占比 | % | 顏色依門檻帶 |
+| 食材占比 | % | 顏色依門檻帶；vs 上月 delta |
+| 人事占比 | % | 顏色依門檻帶；vs 上月 delta |
 | 來客數 | 人 | vs 上月 delta |
 | 客單價 | NT$ | vs 上月 delta |
+| 會員消費佔比 | % | vs 上月 delta |
+
+所有「vs 上月」delta 皆取上一個月份的實際月報計算（`dashboardService.getPrevStoreDetail`）。
 
 **B 區：兩欄並排**
 
@@ -455,8 +514,10 @@ manager + 單店 → /store/:storeId
 | Tab | 內容 |
 |---|---|
 | 會員分析 | 會員人數、新增、成長率、消費金額、消費占比 |
-| 活動商品分析 | 券別 × 數量 × 金額（含合計列） |
-| 其他項目 | 碎肉豬牛、員工餐（梅豬/五花/牛花細項）、作廢、損耗蔬菜 |
+| 活動商品分析 | 活動商品品項 × 份數（含合計列） |
+| 其他支出 | 雜支項目 × 金額（SGS、地墊/消毒、公司菜、雞蛋、茶包、糖漿、濾心、制服溢支、其他雜支；含合計列） |
+| 作廢發票（N） | 作廢發票紀錄表：日期、作廢號碼、金額、新開號碼、原因、經手人（超過 8 筆分頁）；上方顯示張數與金額合計 |
+| 其他指標 | 發票數量、2 標獎金預估業績（規則待確認，顯示「—」）、Google 評論數（累計／本月新增） |
 
 **H 區：商場競爭分析（`xs:24` 全寬，在質化報告之前）**
 
@@ -469,16 +530,16 @@ manager + 單店 → /store/:storeId
 
 - 圓餅圖：本店用品牌色，競爭者用灰色系；圓心顯示「本店占比 X.X%」
 - 折線圖：Y 軸為 %；無資料時顯示灰色虛線（全為 0）
-- **店長（manager）：** 可編輯競爭者名稱與營收（新增 / 刪除列）
-- **其他角色：** 唯讀，競爭者列表不顯示操作欄
+- **店長（manager）：** 當月（未月結）可編輯競爭者名稱與營收（新增 / 刪除列）
+- **其他角色／過往月份：** 唯讀，競爭者列表不顯示操作欄
 - 無商場競爭資料時（competitors 為空），圓餅圖顯示「尚無商場競爭資料」佔位
 
 **D 區：店長填報（`xs:24` 全寬）**
 
 - SGS 稽核分數（0–100）：店長可直接輸入，督導/管理者唯讀
 - 四個文字欄位（textarea）：改善方案、人員配置、設備回報、本月業績分析
-- 店長可編輯，其他角色唯讀
-- 儲存按鈕（店長才顯示）
+- 店長於當月（未月結）可編輯；其他角色及過往月份唯讀
+- 儲存按鈕（店長且當月才顯示）
 
 ---
 
@@ -622,7 +683,7 @@ Props: data: TrendPoint[]
 ```
 功能:
   - 固定表頭，可橫向捲動
-  - 21 個可排序欄位
+  - 23 個可排序欄位（欄位清單見 §6.2）
   - 排序循環：預設（筆畫）→ 降冪 ↓ → 升冪 ↑ → 預設
   - 食材/人事占比欄依門檻著色
   - 超標列整列背景標示
@@ -723,10 +784,16 @@ removeRecord(id: string): void
 | `getAllStores()` | 取得所有門市 |
 | `getVisibleStores(user)` | 依角色過濾可見門市 |
 | `getMonthlyData(period, user)` | 取得可見門市的指定月份摘要 |
-| `getStoreDetail(storeId)` | 取得單店完整月報 |
+| `getStoreDetail(storeId, period?)` | 取得單店指定月份完整月報（預設最新月） |
+| `getPrevStoreDetail(storeId, period)` | 取得上一個月月報（KPI「較上月」用） |
 | `getStore(storeId)` | 取得單店基本資料 |
-| `getPeriods()` | 取得可選月份清單 |
-| `getVisibleDetails(user)` | 取得可見門市的所有月報 |
+| `getPeriods()` | 取得可選月份清單（新 → 舊：2026-02、2026-01、2025-12） |
+| `getOpenPeriod()` | 未月結、可編輯的期間（最新月） |
+| `getVisibleDetails(user, period?)` | 取得可見門市指定月份的所有月報 |
+
+**Mock 資料（`src/mock/storeDetails.ts`）：** 以門市設定＋季節係數產生 2025-01～2026-02 時間軸，任一月份皆可產出完整 `StoreDetail`（決定性雜訊，切換期間數字不跳動）。平鎮店 2026-02／2026-01／2025-02 等數字依客戶原始月會議 Excel 覆寫。2025-12 無去年同期資料，用於驗證「首年顯示 —」。`mock/monthly.ts` 由月報派生，兩者數字一致。
+
+**`src/lib/metrics.ts`：** `voidSummary()`（作廢張數/金額）、`expenseTotal()`（其他支出合計）、`activityTotal()`、`fmtPeriod()`。
 
 **`src/lib/permissions.ts`**
 
@@ -755,10 +822,11 @@ getLockedRegionIds(user): string[]
 | 區塊 | 列 | 背景色 | 內容 |
 |---|---|---|---|
 | 標題列 | R1 | 白底深藍字 | `{期間}　{門市}店營運報告` |
-| 營業分析 | R2–R6 | 綠色系 | 目標/實收/達成率/去年同期/午間鍋數；食材/來客/人事各欄 |
+| 營業分析 | R2–R6 | 綠色系 | 目標/實收/達成率/去年同期；食材/來客/人事各欄；原始食材%/客單價/人事%（不含活動）；離峰營收/離峰占比/發票數量/Google 評論數 |
 | 會員分析 | R7–R8 | 粉紅系 | 總人數/新增/成長率/消費估比/消費金額 |
-| 活動商品 | R9–R10 | 黃色系 | 8 項券別（2 列 × 4 欄）數量/金額 |
-| 其他項目 | R11 | 藍色系 | 碎肉/員工餐/作廢/損耗蔬菜 |
+| 活動商品 | R9–R10 | 黃色系 | 活動商品品項 × 份數（2 列 × 4 欄，最多 8 項） |
+| 其他 | R11–R13 | 藍色系 | 9 項其他支出、其他支出合計、作廢發票張數/金額、2 標獎金預估業績 |
+| 作廢發票紀錄表 | R15– | 藍色標題 + 白底 | 日期/作廢號碼/金額/新開號碼/原因/經手人，逐筆列出 |
 
 欄位寬度設定：A=7、B/D/F/H=20、C/E/G/I=13
 
@@ -836,7 +904,7 @@ getLockedRegionIds(user): string[]
 
 > 頁面頂部顯示說明橫幅：「目前為示範介面，實際解析與數據更新將於正式版實作。」
 
-### 版面（三區塊由上而下）
+### 版面（三區塊由上而下：A 上傳表單 → B 到齊狀況 → C 匯入紀錄；卡片標題帶 A/B/C 標號）
 
 #### 區塊 A — 上傳表單
 
@@ -853,13 +921,13 @@ getLockedRegionIds(user): string[]
 2. 檢查是否已有「相同 門市＋期間＋報表類型」的 `success` 記錄 → 有則跳 Modal 確認覆蓋
 3. 覆蓋確認後：移除舊 success 記錄，加入新 `parsing` 記錄，1.5 秒後更新為 `success`
 
-#### 區塊 C — 本期報表到齊狀況
+#### 區塊 B — 本期報表到齊狀況
 
 - 依表單所選門市＋期間過濾 `success` 記錄，列出 10 種報表的 ✅ / ⬜ 狀態
 - 必要報表未上傳 → 紅字標示
 - 彙整句：「尚缺 N 份必要報表：…」或「必要報表已全數到齊，可進行月結。」
 
-#### 區塊 B — 匯入紀錄表
+#### 區塊 C — 匯入紀錄表
 
 欄位：門市、期間、報表類型、檔名、上傳時間、狀態 Tag、操作（重新匯入 / 刪除）
 
@@ -920,5 +988,6 @@ interface ImportRecord {
 | v1.0 | 2026-06-23 | 初版：基礎 BI Dashboard，3 角色（admin/supervisor/manager） |
 | v1.1 | 2026-06-29 | 新增 director 角色；商場競爭分析功能（MallPieChart + MallTrendChart）；Overview 商場單店下拉選單；Store 新增 mallName；StoreDetail 新增 mall 資料；SGS稽核分數更名 |
 | v1.2 | 2026-06-29 | 新增報表上傳頁（ImportData）與 ImportContext；限定 manager 角色存取；AppHeader 加入入口按鈕；修正單店 manager 初始導向邏輯（僅在根路徑 `/` 觸發）；加入返回門市業績頁按鈕 |
+| v1.3 | 2026-11-30 | 對齊 PRD v2.6：活動商品分析改為品項 × 份數（券別折讓改存 `coupons` 不呈現）；午間鍋改為離峰營收/占比；其他項目改為其他支出（雜支）＋作廢發票紀錄表，移除碎肉/員工餐/損耗蔬菜；新增發票數量、2 標獎金預估業績（待規則）、Google 評論數；StoreMonthly 新增 `lastYearRevenue`；StoreDetail 新增期間選擇器（`?period=`），過往月份唯讀；KPI 較上月改為實算；mock 依期間產生；全店明細表調整為 23 個可排序欄位；報表上傳頁區塊標號 A/B/C；Excel 匯出同步新版欄位 |
 
 *本規格書依程式碼狀態同步更新，如有後續功能迭代請同步維護。*

@@ -261,7 +261,7 @@ export default function ImportData() {
   /* ── Derived labels ─────────────────────────────────────────── */
   const selectedStoreName = mockStores.find(s => s.id === selectedStore)?.name;
   const completenessTitle =
-    `本期報表到齊狀況` +
+    `B　本期報表到齊狀況` +
     (selectedStoreName ? ` — ${selectedStoreName}` : '') +
     (periodStr ? `  ${periodStr}` : '');
 
@@ -292,7 +292,7 @@ export default function ImportData() {
         </div>
 
         {/* ── A：上傳表單 ─────────────────────────────────────────── */}
-        <Card title="上傳報表" style={{ marginBottom: 24 }}>
+        <Card title="A　上傳報表" style={{ marginBottom: 24 }}>
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={8}>
               <Text strong style={{ display: 'block', marginBottom: 6 }}>門市</Text>
@@ -411,7 +411,7 @@ export default function ImportData() {
         </Card>
 
         {/* ── B：匯入紀錄表 ────────────────────────────────────────── */}
-        <Card title="匯入紀錄">
+        <Card title="C　匯入紀錄">
           <Table
             dataSource={records}
             columns={columns}

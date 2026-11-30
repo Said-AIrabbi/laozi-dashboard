@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Breadcrumb,
   Card,
@@ -12,17 +12,28 @@ import {
   Button,
   Input,
   InputNumber,
+  Select,
   message,
   Tag,
 } from 'antd';
-import { ArrowLeftOutlined, DownloadOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, DownloadOutlined, PlusOutlined, DeleteOutlined, LockOutlined } from '@ant-design/icons';
 import { exportStoreDetailExcel } from '../lib/exportExcel';
 import { useRole } from '../context/RoleContext';
 import { dashboardService } from '../services/dashboardService';
-import type { QualitativeReport, MetricCompare, ActivityCoupon, MallCompetitor } from '../types';
+import type {
+  QualitativeReport,
+  MetricCompare,
+  ActivityItem,
+  ExpenseItem,
+  VoidInvoice,
+  MallCompetitor,
+  Store,
+  StoreDetail as StoreDetailData,
+} from '../types';
 import { useSettings } from '../context/SettingsContext';
 import { COLORS, achievementColor } from '../lib/colors';
 import { fmtNumber, fmtPct, achievementRate } from '../lib/format';
+import { activityTotal, expenseTotal, fmtPeriod, voidSummary } from '../lib/metrics';
 import KpiCard from '../components/KpiCard';
 import TrendChart from '../components/TrendChart';
 import FoodCategoryChart from '../components/FoodCategoryChart';
@@ -58,36 +69,67 @@ function KvTable({ rows }: { rows: [string, string][] }) {
   );
 }
 
+const signed = (n: number, digits = 0) =>
+  `${n > 0 ? '+' : ''}${digits ? n.toFixed(digits) : fmtNumber(n)}`;
+
+/** 路由元件：解析 storeId + ?period=，再以 key 重新掛載內容（切換期間時重置可編輯狀態） */
 export default function StoreDetail() {
-  const { storeId } = useParams<{ storeId: string }>();
+  const { storeId = '' } = useParams<{ storeId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const periods = dashboardService.getPeriods();
+  const qp = searchParams.get('period');
+  const period = qp && periods.includes(qp) ? qp : periods[0];
+
+  const store  = dashboardService.getStore(storeId);
+  const detail = dashboardService.getStoreDetail(storeId, period);
+
+  if (!store || !detail) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#f0f4f8' }}>
+        <AppHeader />
+        <div style={{ padding: 40 }}>找不到門市資料（{fmtPeriod(period)}）</div>
+      </div>
+    );
+  }
+
+  return (
+    <StoreDetailView
+      key={`${storeId}|${period}`}
+      store={store}
+      detail={detail}
+      period={period}
+      periods={periods}
+      onPeriodChange={(p) => setSearchParams({ period: p }, { replace: true })}
+    />
+  );
+}
+
+function StoreDetailView({
+  store,
+  detail,
+  period,
+  periods,
+  onPeriodChange,
+}: {
+  store: Store;
+  detail: StoreDetailData;
+  period: string;
+  periods: string[];
+  onPeriodChange: (p: string) => void;
+}) {
   const navigate = useNavigate();
   const { currentUser: currentUserNullable } = useRole();
   const currentUser = currentUserNullable!;
+  const { thresholds } = useSettings();
 
-  const store  = dashboardService.getStore(storeId ?? '');
-  const detail = dashboardService.getStoreDetail(storeId ?? '');
-
-  const [qualitative, setQualitative] = useState<QualitativeReport>(
-    detail?.qualitative ?? {
-      auditScore: 0,
-      improvementPlan: '',
-      staffing: '',
-      equipment: '',
-      performanceNote: '',
-    },
-  );
-  const [mallCompetitors, setMallCompetitors] = useState<MallCompetitor[]>(
-    detail?.mall.competitors ?? [],
-  );
+  const [qualitative, setQualitative] = useState<QualitativeReport>(detail.qualitative);
+  const [mallCompetitors, setMallCompetitors] = useState<MallCompetitor[]>(detail.mall.competitors);
   const [messageApi, contextHolder] = message.useMessage();
 
-  if (!store || !detail) {
-    return <div style={{ padding: 40 }}>找不到門市資料</div>;
-  }
-
-  const { thresholds } = useSettings();
-  const PERIOD = '2026年2月';
+  const periodLabel      = fmtPeriod(period);
+  const isClosed         = period !== dashboardService.getOpenPeriod();  // 已月結 → 唯讀
   const isManager        = currentUser.role === 'manager';
+  const canEdit          = isManager && !isClosed;
   const managerMultiStore = isManager && (currentUser.storeIds ?? []).length > 1;
   const showBackButton   = !isManager || managerMultiStore;
   const rate        = achievementRate(detail.revenue, detail.target);
@@ -95,17 +137,16 @@ export default function StoreDetail() {
   const foodOver    = detail.foodCostPct > thresholds.food.max;
   const achieveColor = achievementColor(rate);
 
-  const prevRevenue = detail.analysis.find((a) => a.label === '營業額')?.prevMonth;
-  const revDelta =
-    typeof prevRevenue === 'number' ? detail.revenue - prevRevenue : undefined;
+  // ── vs 上月 ──────────────────────────────────────────────────────
+  const prev = dashboardService.getPrevStoreDetail(store.id, period);
+  const revDelta    = prev ? detail.revenue - prev.revenue : undefined;
+  const guestsDelta = prev ? detail.guests - prev.guests : undefined;
+  const spendDelta  = prev ? detail.avgSpend - prev.avgSpend : undefined;
+  const foodDelta   = prev ? detail.foodCostPct - prev.foodCostPct : undefined;
+  const laborDelta  = prev ? detail.laborCostPct - prev.laborCostPct : undefined;
+  const memberDelta = prev ? detail.memberSpendPct - prev.memberSpendPct : undefined;
 
-  const prevFoodPct = detail.analysis.find((a) => a.label === '食材占比')?.prevMonth;
-  const foodDelta =
-    typeof prevFoodPct === 'string' ? detail.foodCostPct - parseFloat(prevFoodPct) : undefined;
-
-  const prevLaborPct = detail.analysis.find((a) => a.label === '人事占比')?.prevMonth;
-  const laborDelta =
-    typeof prevLaborPct === 'string' ? detail.laborCostPct - parseFloat(prevLaborPct) : undefined;
+  const voids = voidSummary(detail);
 
   const handleSave = () => { messageApi.success('店長填報已儲存'); };
 
@@ -156,16 +197,25 @@ export default function StoreDetail() {
     },
   ];
 
-  // ── Activity table ───────────────────────────────────────────────
+  // ── Activity table（活動商品品項 × 份數） ─────────────────────────
   const activityColumns = [
-    { title: '券別', dataIndex: 'name', key: 'name' },
+    { title: '活動商品', dataIndex: 'name', key: 'name' },
     {
-      title: '數量',
+      title: '份數',
       dataIndex: 'qty',
       key: 'qty',
       align: 'right' as const,
       render: (v: number) => fmtNumber(v),
     },
+  ];
+  const activityData: (ActivityItem & { key: string })[] = [
+    ...detail.activities.map((a, i) => ({ ...a, key: String(i) })),
+    { key: 'total', name: '合計', qty: activityTotal(detail) },
+  ];
+
+  // ── 其他支出（雜支） ─────────────────────────────────────────────
+  const expenseColumns = [
+    { title: '項目', dataIndex: 'name', key: 'name' },
     {
       title: '金額',
       dataIndex: 'amount',
@@ -174,12 +224,25 @@ export default function StoreDetail() {
       render: (v: number) => fmtNumber(v),
     },
   ];
+  const expenseData: (ExpenseItem & { key: string })[] = [
+    ...detail.other.expenses.map((e, i) => ({ ...e, key: String(i) })),
+    { key: 'total', name: '合計', amount: expenseTotal(detail) },
+  ];
 
-  const totalQty    = detail.activities.reduce((s, a) => s + a.qty, 0);
-  const totalAmount = detail.activities.reduce((s, a) => s + a.amount, 0);
-  const activityData: (ActivityCoupon & { key: string })[] = [
-    ...detail.activities.map((a, i) => ({ ...a, key: String(i) })),
-    { key: 'total', name: '合計', qty: totalQty, amount: totalAmount },
+  // ── 作廢發票紀錄表 ───────────────────────────────────────────────
+  const voidColumns = [
+    { title: '日期', dataIndex: 'date', key: 'date', width: 96, render: (v: string) => v.slice(5) },
+    { title: '作廢號碼', dataIndex: 'voidNo', key: 'voidNo' },
+    {
+      title: '金額',
+      dataIndex: 'amount',
+      key: 'amount',
+      align: 'right' as const,
+      render: (v: number) => fmtNumber(v),
+    },
+    { title: '新開號碼', dataIndex: 'newNo', key: 'newNo', render: (v?: string) => v ?? '—' },
+    { title: '原因', dataIndex: 'reason', key: 'reason' },
+    { title: '經手人', dataIndex: 'handler', key: 'handler' },
   ];
 
   const cardStyle = { borderRadius: 10, border: '1px solid #e8edf2' };
@@ -217,26 +280,54 @@ export default function StoreDetail() {
       ),
     },
     {
-      key: 'other',
-      label: '其他項目',
+      key: 'expense',
+      label: '其他支出',
       children: (
-        <KvTable
-          rows={[
-            ['碎肉豬（kg）', String(detail.other.scrapPork)],
-            ['碎肉牛（kg）', String(detail.other.scrapBeef)],
-            ['員工餐（份）', fmtNumber(detail.other.staffMeals)],
-            ...(detail.other.staffMealBreakdown
-              ? ([
-                  ['　↳ 梅豬', fmtNumber(detail.other.staffMealBreakdown.plumPork)],
-                  ['　↳ 五花', fmtNumber(detail.other.staffMealBreakdown.belly)],
-                  ['　↳ 牛花', fmtNumber(detail.other.staffMealBreakdown.beef)],
-                ] as [string, string][])
-              : []),
-            ['作廢張數', `${fmtNumber(detail.other.voidCount)} 張`],
-            ['作廢金額', fmtNumber(detail.other.voidAmount)],
-            ['損耗蔬菜（kg）', String(detail.other.wasteVeg)],
-          ]}
+        <Table
+          size="small"
+          dataSource={expenseData}
+          columns={expenseColumns}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          rowClassName={(row) => (row.key === 'total' ? 'table-row-total' : '')}
         />
+      ),
+    },
+    {
+      key: 'void',
+      label: `作廢發票（${voids.count}）`,
+      children: (
+        <>
+          <div style={{ fontSize: 12, color: '#7a8a99', margin: '8px 0' }}>
+            共 {voids.count} 張 · 金額合計 {fmtNumber(voids.amount)} 元
+          </div>
+          <Table<VoidInvoice & { key: string }>
+            size="small"
+            dataSource={detail.other.voids.map((v) => ({ ...v, key: v.voidNo }))}
+            columns={voidColumns}
+            pagination={detail.other.voids.length > 8 ? { pageSize: 8, size: 'small' } : false}
+            scroll={{ x: 'max-content' }}
+          />
+        </>
+      ),
+    },
+    {
+      key: 'extra',
+      label: '其他指標',
+      children: (
+        <>
+          <KvTable
+            rows={[
+              ['發票數量', `${fmtNumber(detail.invoiceCount)} 張`],
+              ['2 標獎金預估業績', detail.bonusForecast !== null ? fmtNumber(detail.bonusForecast) : '—'],
+              ['Google 評論數（累計）', fmtNumber(detail.googleReviews.total)],
+              ['Google 評論數（本月新增）', fmtNumber(detail.googleReviews.newCount)],
+            ]}
+          />
+          <div style={{ marginTop: 8, fontSize: 11, color: '#aaa' }}>
+            ＊ 2 標獎金計算規則待客戶提供；Google 評論數取得方式待確認
+          </div>
+        </>
       ),
     },
   ];
@@ -281,12 +372,20 @@ export default function StoreDetail() {
           <Title level={3} style={{ margin: 0, color: '#1F4E5F' }}>
             {store.name} · 月會議報表
           </Title>
-          <Text style={{ color: '#7a8a99' }}>2026 年 2 月</Text>
+          <Select
+            value={period}
+            onChange={onPeriodChange}
+            options={periods.map((p) => ({ value: p, label: fmtPeriod(p) }))}
+            style={{ width: 140 }}
+          />
+          {isClosed && (
+            <Tag icon={<LockOutlined />} style={{ fontSize: 11 }}>已月結 · 唯讀</Tag>
+          )}
           <Text style={{ color: '#7a8a99' }}>店長：{store.managerName}</Text>
           <div style={{ marginLeft: 'auto' }}>
             <Button
               icon={<DownloadOutlined />}
-              onClick={() => { void exportStoreDetailExcel(store, detail, PERIOD); }}
+              onClick={() => { void exportStoreDetailExcel(store, detail, periodLabel); }}
             >
               匯出 Excel
             </Button>
@@ -302,7 +401,7 @@ export default function StoreDetail() {
               subtitle={`達成率 ${rateDisplay}`}
               subtitleColor={achieveColor}
               delta={revDelta}
-              deltaLabel={revDelta !== undefined ? `較上月 ${revDelta > 0 ? '+' : ''}${fmtNumber(revDelta)}` : undefined}
+              deltaLabel={revDelta !== undefined ? `較上月 ${signed(revDelta)}` : undefined}
               positiveIsGood
             />
           </Col>
@@ -310,8 +409,12 @@ export default function StoreDetail() {
             <KpiCard
               title="來客數"
               value={fmtNumber(detail.guests)}
-              delta={0}
-              deltaLabel="較上月持平"
+              delta={guestsDelta}
+              deltaLabel={
+                guestsDelta === undefined ? undefined
+                  : guestsDelta === 0 ? '較上月持平'
+                  : `較上月 ${signed(guestsDelta)}`
+              }
               positiveIsGood
             />
           </Col>
@@ -319,8 +422,8 @@ export default function StoreDetail() {
             <KpiCard
               title="客單價"
               value={`${fmtNumber(detail.avgSpend)} 元`}
-              delta={-3}
-              deltaLabel="較上月 -3 元"
+              delta={spendDelta}
+              deltaLabel={spendDelta !== undefined ? `較上月 ${signed(spendDelta)} 元` : undefined}
               positiveIsGood
             />
           </Col>
@@ -361,8 +464,8 @@ export default function StoreDetail() {
             <KpiCard
               title="會員消費佔比"
               value={fmtPct(detail.memberSpendPct)}
-              delta={1.2}
-              deltaLabel="較上月 +1.2%"
+              delta={memberDelta}
+              deltaLabel={memberDelta !== undefined ? `較上月 ${signed(memberDelta, 1)}%` : undefined}
               positiveIsGood
             />
           </Col>
@@ -407,7 +510,7 @@ export default function StoreDetail() {
                 rowClassName={(_, idx) => (idx % 2 === 0 ? '' : 'table-row-alt')}
               />
               <div style={{ marginTop: 8, fontSize: 11, color: '#aaa' }}>
-                ＊ 原始 = 不含活動折讓的還原值；去年同期首年無資料者顯示「—」
+                ＊ 原始（不含活動）= 8 種券別以商品原價還原（Phase 2 實作，現為示意值）；去年同期首年無資料者顯示「—」
               </div>
             </Card>
           </Col>
@@ -436,7 +539,7 @@ export default function StoreDetail() {
                   <span style={titleStyle}>
                     商場競爭分析{store.mallName ? `（${store.mallName}）` : ''}
                   </span>
-                  {!isManager && <Tag style={{ fontSize: 11 }}>由店長填寫競爭對手 · 唯讀</Tag>}
+                  {!canEdit && <Tag style={{ fontSize: 11 }}>由店長填寫競爭對手 · 唯讀</Tag>}
                 </Space>
               }
               style={cardStyle}
@@ -470,7 +573,7 @@ export default function StoreDetail() {
               </Row>
 
               {/* Manager editable competitor table */}
-              {isManager && (
+              {canEdit && (
                 <div style={{ marginTop: 16, borderTop: '1px solid #f0f4f8', paddingTop: 12 }}>
                   <div style={{ fontWeight: 600, fontSize: 13, color: '#555', marginBottom: 8 }}>
                     同商場競爭對手（本月）
@@ -562,7 +665,7 @@ export default function StoreDetail() {
               title={
                 <Space>
                   <span style={titleStyle}>店長填報</span>
-                  {!isManager && <Tag style={{ fontSize: 11 }}>由店長填寫 · 唯讀</Tag>}
+                  {!canEdit && <Tag style={{ fontSize: 11 }}>由店長填寫 · 唯讀</Tag>}
                 </Space>
               }
               style={cardStyle}
@@ -584,7 +687,7 @@ export default function StoreDetail() {
                         lineHeight: 1.1,
                       }}
                     >
-                      {isManager ? (
+                      {canEdit ? (
                         <InputNumber
                           min={0}
                           max={100}
@@ -616,7 +719,7 @@ export default function StoreDetail() {
                         <div style={{ fontSize: 12, color: '#7a8a99', marginBottom: 4 }}>
                           {label}
                         </div>
-                        {isManager ? (
+                        {canEdit ? (
                           <TextArea
                             rows={3}
                             value={qualitative[key]}
@@ -647,7 +750,7 @@ export default function StoreDetail() {
                 </Col>
               </Row>
 
-              {isManager && (
+              {canEdit && (
                 <div style={{ marginTop: 16, textAlign: 'right' }}>
                   <Button
                     type="primary"

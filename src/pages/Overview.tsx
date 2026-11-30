@@ -22,15 +22,11 @@ import MallTrendChart from '../components/MallTrendChart';
 import { fmtNumber, fmtPct } from '../lib/format';
 import { COLORS } from '../lib/colors';
 import { exportOverviewExcel } from '../lib/exportExcel';
+import { expenseTotal, fmtPeriod, voidSummary } from '../lib/metrics';
 import { DownloadOutlined } from '@ant-design/icons';
 
 const { Text } = Typography;
 
-
-function anaVal(d: StoreDetail, label: string): number {
-  const v = d.analysis.find((a) => a.label === label)?.current;
-  return typeof v === 'number' ? v : parseFloat(String(v ?? '0')) || 0;
-}
 
 function MallOverviewSection({
   sortedDetails,
@@ -114,7 +110,7 @@ export default function Overview() {
   const periods  = dashboardService.getPeriods();
   const lockedRegionIds = getLockedRegionIds(currentUser);
 
-  const [period,      setPeriod]      = useState('2026-02');
+  const [period,      setPeriod]      = useState(periods[0]);
   const [regionId,    setRegionId]    = useState<string>(
     lockedRegionIds.length > 0 ? lockedRegionIds[0] : 'all',
   );
@@ -134,22 +130,19 @@ export default function Overview() {
     return rows;
   }, [allMonthly, effectiveRegionId, visibleStores]);
 
-  const handleBarClick = (storeId: string) => navigate(`/store/${storeId}`);
+  const handleBarClick = (storeId: string) => navigate(`/store/${storeId}?period=${period}`);
 
   const filteredStoreObjects = visibleStores.filter((s) =>
     filtered.some((r: StoreMonthly) => r.storeId === s.id),
   );
 
   // Keep same x-axis order as the 4 main charts
-  const allDetails = dashboardService.getVisibleDetails(currentUser);
+  const allDetails = dashboardService.getVisibleDetails(currentUser, period);
   const sortedDetails = filtered
     .map((m) => allDetails.find((d) => d.storeId === m.storeId))
     .filter((d): d is StoreDetail => d !== undefined);
 
-  const periodOptions = periods.map((p) => {
-    const [y, m] = p.split('-');
-    return { value: p, label: `${y} 年 ${parseInt(m)} 月` };
-  });
+  const periodOptions = periods.map((p) => ({ value: p, label: fmtPeriod(p) }));
 
   const regionOptions = [
     ...(lockedRegionIds.length === 0 ? [{ value: 'all', label: '全部區域' }] : []),
@@ -306,9 +299,9 @@ export default function Overview() {
         </Divider>
 
         <Row gutter={[16, 16]}>
-          {/* ① 費用 · 客單 · 午間 */}
+          {/* ① 費用 · 客單 · 離峰 */}
           <Col xs={24}>
-            <Card size="small" title={<span style={titleStyle}>費用 · 客單 · 午間</span>} style={cardStyle} bodyStyle={{ paddingTop: 0 }}>
+            <Card size="small" title={<span style={titleStyle}>費用 · 客單 · 離峰</span>} style={cardStyle} bodyStyle={{ paddingTop: 0 }}>
               <Tabs defaultActiveKey="costGroup" tabBarStyle={{ marginBottom: 0 }} items={[
                 {
                   key: 'costGroup', label: '食材 & 人事費用',
@@ -325,14 +318,11 @@ export default function Overview() {
                     onBarClick={handleBarClick} />,
                 },
                 {
-                  key: 'lunch', label: '午間鍋數 & 估比',
+                  key: 'offPeak', label: '離峰營收 & 占比',
                   children: <DualAxisChart details={sortedDetails} stores={filteredStoreObjects}
-                    getBar={(d) => anaVal(d, '午間鍋數')} barLabel="午間鍋數"
+                    getBar={(d) => d.offPeakRevenue} barLabel="離峰營收"
                     formatBar={fmtNumber} barColor={COLORS.green}
-                    getLine={(d) => {
-                      const s = d.analysis.find((a) => a.label === '午間鍋佔比')?.current;
-                      return parseFloat(String(s ?? '0')) || 0;
-                    }} lineLabel="午間鍋估比"
+                    getLine={(d) => d.offPeakPct} lineLabel="離峰占比"
                     formatLine={(v) => `${v.toFixed(1)}%`} lineColor={COLORS.primaryDark}
                     rightAxisUnit="%" onBarClick={handleBarClick} />,
                 },
@@ -385,14 +375,22 @@ export default function Overview() {
             />
           </Col>
 
-          {/* ④ 其他（作廢） */}
+          {/* ④ 發票 · 其他支出 · 評論 */}
           <Col xs={24}>
-            <Card size="small" title={<span style={titleStyle}>其他（作廢）</span>} style={cardStyle} bodyStyle={{ paddingTop: 0 }}>
-              <Tabs defaultActiveKey="voidAmount" tabBarStyle={{ marginBottom: 0 }} items={[
+            <Card size="small" title={<span style={titleStyle}>發票 · 其他支出 · 評論</span>} style={cardStyle} bodyStyle={{ paddingTop: 0 }}>
+              <Tabs defaultActiveKey="invoiceCount" tabBarStyle={{ marginBottom: 0 }} items={[
+                {
+                  key: 'invoiceCount', label: '發票數量',
+                  children: <DetailBarChart details={sortedDetails} stores={filteredStoreObjects}
+                    getValue={(d) => d.invoiceCount}
+                    formatLabel={(v) => `${fmtNumber(v)} 張`} formatTooltip={(v) => `${fmtNumber(v)} 張`}
+                    yAxisFormatter={fmtNumber} getColor={() => COLORS.blue}
+                    onBarClick={handleBarClick} />,
+                },
                 {
                   key: 'voidAmount', label: '（發票）作廢金額',
                   children: <DetailBarChart details={sortedDetails} stores={filteredStoreObjects}
-                    getValue={(d) => d.other.voidAmount}
+                    getValue={(d) => voidSummary(d).amount}
                     formatLabel={fmtNumber} formatTooltip={fmtNumber}
                     yAxisFormatter={fmtNumber} getColor={() => COLORS.orange}
                     onBarClick={handleBarClick} />,
@@ -400,10 +398,27 @@ export default function Overview() {
                 {
                   key: 'voidCount', label: '（發票）作廢張數',
                   children: <DetailBarChart details={sortedDetails} stores={filteredStoreObjects}
-                    getValue={(d) => d.other.voidCount}
+                    getValue={(d) => voidSummary(d).count}
                     formatLabel={(v) => `${v} 張`} formatTooltip={(v) => `${v} 張`}
                     yAxisFormatter={(v) => `${v}`} getColor={() => COLORS.orange}
                     onBarClick={handleBarClick} />,
+                },
+                {
+                  key: 'expense', label: '其他支出合計',
+                  children: <DetailBarChart details={sortedDetails} stores={filteredStoreObjects}
+                    getValue={(d) => expenseTotal(d)}
+                    formatLabel={fmtNumber} formatTooltip={fmtNumber}
+                    yAxisFormatter={fmtNumber} getColor={() => COLORS.primaryMid}
+                    onBarClick={handleBarClick} />,
+                },
+                {
+                  key: 'google', label: 'Google 評論數 & 本月新增',
+                  children: <DualAxisChart details={sortedDetails} stores={filteredStoreObjects}
+                    getBar={(d) => d.googleReviews.total} barLabel="累計評論數"
+                    formatBar={fmtNumber} barColor={COLORS.primaryMid}
+                    getLine={(d) => d.googleReviews.newCount} lineLabel="本月新增"
+                    formatLine={(v) => fmtNumber(v)} lineColor={COLORS.green}
+                    rightAxisUnit="則" onBarClick={handleBarClick} />,
                 },
               ]} />
             </Card>
@@ -416,7 +431,7 @@ export default function Overview() {
         </Divider>
         <Card
           size="small"
-          title={<span style={{ color: '#1F4E5F', fontWeight: 700 }}>全店數據明細（業績 · 食材 · 人事 · 來客 · 午間 · 會員 · 其他）</span>}
+          title={<span style={{ color: '#1F4E5F', fontWeight: 700 }}>全店數據明細（業績 · 食材 · 人事 · 來客 · 離峰 · 會員 · 其他）</span>}
           style={cardStyle}
           extra={
             <Space size={12}>
@@ -425,7 +440,7 @@ export default function Overview() {
                 <Button
                   size="small"
                   icon={<DownloadOutlined />}
-                  onClick={() => { void exportOverviewExcel(sortedDetails, filteredStoreObjects, period); }}
+                  onClick={() => { void exportOverviewExcel(sortedDetails, filteredStoreObjects, fmtPeriod(period)); }}
                 >
                   匯出 Excel
                 </Button>
@@ -433,7 +448,7 @@ export default function Overview() {
             </Space>
           }
         >
-          <OverviewMetricsTable details={sortedDetails} stores={filteredStoreObjects} />
+          <OverviewMetricsTable details={sortedDetails} stores={filteredStoreObjects} period={period} />
         </Card>
       </div>
     </div>
