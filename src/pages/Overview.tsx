@@ -440,7 +440,7 @@ export default function Overview() {
                 <Button
                   size="small"
                   icon={<DownloadOutlined />}
-                  onClick={() => { void exportOverviewExcel(sortedDetails, filteredStoreObjects, fmtPeriod(period)); }}
+                  onClick={() => { void exportOverviewExcel(sortedDetails, filteredStoreObjects, fmtPeriod(period).replace(/ /g, '')); }}
                 >
                   匯出 Excel
                 </Button>

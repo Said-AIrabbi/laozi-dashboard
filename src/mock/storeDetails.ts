@@ -280,7 +280,7 @@ function buildDetail(cfg: StoreCfg, idx: number): StoreDetail {
     laborCostPct: round1((cur.laborCostPct * cur.revenue) / origRev),
   };
 
-  const pct = (v: number | undefined) => (v === undefined ? '—' : `${v}%`);
+  const pct = (v: number | undefined) => (v === undefined ? '—' : `${v.toFixed(1)}%`);
   const num = (v: number | undefined) => (v === undefined ? '—' : v);
 
   // 近 6 個月趨勢（不足 6 個月時從時間軸起點開始）
@@ -323,15 +323,15 @@ function buildDetail(cfg: StoreCfg, idx: number): StoreDetail {
     trend: trendIdx.map((i) => ({ label: monthLabel(i), revenue: coreAt(cfg, i).revenue })),
     analysis: [
       { label: '營業額',   current: cur.revenue,          prevMonth: num(prev?.revenue),       lastYear: num(ly?.revenue),       original: original.revenue },
-      { label: '食材占比', current: `${cur.foodCostPct}%`, prevMonth: pct(prev?.foodCostPct),   lastYear: pct(ly?.foodCostPct),   original: `${original.foodCostPct}%` },
+      { label: '食材占比', current: `${cur.foodCostPct.toFixed(1)}%`, prevMonth: pct(prev?.foodCostPct),   lastYear: pct(ly?.foodCostPct),   original: `${original.foodCostPct.toFixed(1)}%` },
       { label: '客單價',   current: cur.avgSpend,         prevMonth: num(prev?.avgSpend),      lastYear: num(ly?.avgSpend),      original: original.avgSpend },
-      { label: '人事占比', current: `${cur.laborCostPct}%`, prevMonth: pct(prev?.laborCostPct), lastYear: pct(ly?.laborCostPct),  original: `${original.laborCostPct}%` },
+      { label: '人事占比', current: `${cur.laborCostPct.toFixed(1)}%`, prevMonth: pct(prev?.laborCostPct), lastYear: pct(ly?.laborCostPct),  original: `${original.laborCostPct.toFixed(1)}%` },
       {
         label: '離峰營收', current: offPeakRevenue,
         prevMonth: prev && prevOffPeakPct !== undefined ? Math.round((prev.revenue * prevOffPeakPct) / 100) : '—',
         lastYear:  ly && lyOffPeakPct !== undefined ? Math.round((ly.revenue * lyOffPeakPct) / 100) : '—',
       },
-      { label: '離峰占比', current: `${offPeakPct}%`, prevMonth: pct(prevOffPeakPct), lastYear: pct(lyOffPeakPct) },
+      { label: '離峰占比', current: `${offPeakPct.toFixed(1)}%`, prevMonth: pct(prevOffPeakPct), lastYear: pct(lyOffPeakPct) },
     ],
     foodCategories: isPz
       ? [
@@ -367,7 +367,7 @@ function buildDetail(cfg: StoreCfg, idx: number): StoreDetail {
     invoiceCount: Math.round(cur.guests / 2.4),
     bonusForecast: null,
     googleReviews: { total: reviewTotal, newCount: reviewNew },
-    qualitative: cfg.qualitative ?? {
+    qualitative: (idx === LAST ? cfg.qualitative : undefined) ?? {
       auditScore: Math.round(88 + 6 * noise(cfg.id, idx, 70)),
       improvementPlan: '持續監控食材備量，優化採購頻率以降低損耗率，目標降至合理區間。',
       staffing: `現有 外場6/內場5；目標 外場6/內場6；${cfg.managerName} 負責班表調度`,

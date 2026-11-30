@@ -385,7 +385,7 @@ function StoreDetailView({
           <div style={{ marginLeft: 'auto' }}>
             <Button
               icon={<DownloadOutlined />}
-              onClick={() => { void exportStoreDetailExcel(store, detail, periodLabel); }}
+              onClick={() => { void exportStoreDetailExcel(store, detail, periodLabel.replace(/ /g, '')); }}
             >
               匯出 Excel
             </Button>
