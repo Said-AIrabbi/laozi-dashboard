@@ -223,7 +223,7 @@ async function downloadWorkbook(wb: ExcelJS.Workbook, filename: string) {
 export async function exportStoreDetailExcel(store: Store, detail: StoreDetail, period: string) {
   const wb = new ExcelJS.Workbook();
   buildStoreSheet(wb, store, detail, period);
-  await downloadWorkbook(wb, `${store.name}_${period}_${dateSuffix()}.xlsx`);
+  await downloadWorkbook(wb, `荖子鍋_${store.name}_${period}_${dateSuffix()}.xlsx`);
 }
 
 /** 全店匯出 — 每店一個工作表 */
@@ -235,5 +235,5 @@ export async function exportOverviewExcel(details: StoreDetail[], stores: Store[
     if (!store) continue;
     buildStoreSheet(wb, store, detail, period);
   }
-  await downloadWorkbook(wb, `全店月報_${period}_${dateSuffix()}.xlsx`);
+  await downloadWorkbook(wb, `荖子鍋_全店月報_${period}_${dateSuffix()}.xlsx`);
 }

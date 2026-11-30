@@ -461,7 +461,7 @@ export default function StoreDetail() {
                     本月同商場餐飲占比
                   </div>
                   <MallPieChart
-                    ownLabel={store.name}
+                    ownLabel={`荖子鍋${store.name}`}
                     ownRevenue={detail.revenue}
                     competitors={mallCompetitors}
                     mallName={store.mallName}

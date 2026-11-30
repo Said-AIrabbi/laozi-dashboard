@@ -31,7 +31,7 @@ export default function AppHeader() {
       }}
     >
       <Title level={4} style={{ color: '#fff', margin: 0, fontSize: 18, whiteSpace: 'nowrap' }}>
-        🍲 <span className="header-subtitle">營運 BI Dashboard</span>
+        🍲 荖子鍋<span className="header-subtitle"> · 營運 BI Dashboard</span>
       </Title>
 
       <Space size={12} wrap>
