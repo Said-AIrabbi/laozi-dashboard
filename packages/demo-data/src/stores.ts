@@ -1,4 +1,4 @@
-import type { Store } from '../types';
+import type { Store } from '@laozi/shared';
 
 export const mockStores: Store[] = [
   { id: 's-ty', name: '桃園店', regionId: 'r-ty', managerName: '林志明', mallName: '台茂購物中心' },

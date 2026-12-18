@@ -5,6 +5,8 @@ import { AuthModule } from './auth/auth.module.js';
 import { JwtAuthGuard, RolesGuard } from './auth/guards.js';
 import { HealthController } from './health/health.controller.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ReportsController } from './reports/reports.controller.js';
+import { ReportsService } from './reports/reports.service.js';
 import { ScopeModule } from './scope/scope.service.js';
 import { StoresController } from './stores/stores.controller.js';
 import { UsersController } from './users/users.controller.js';
@@ -17,8 +19,9 @@ import { UsersController } from './users/users.controller.js';
     AuthModule,
     ScopeModule,
   ],
-  controllers: [HealthController, StoresController, UsersController],
+  controllers: [HealthController, StoresController, UsersController, ReportsController],
   providers: [
+    ReportsService,
     // 所有 API 依序經過：先驗 JWT（401）→ 再驗角色（403）
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },

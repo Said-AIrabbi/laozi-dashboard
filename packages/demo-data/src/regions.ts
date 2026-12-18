@@ -1,4 +1,4 @@
-import type { Region } from '../types';
+import type { Region } from '@laozi/shared';
 
 export const mockRegions: Region[] = [
   { id: 'r-ty', name: '桃園區' },

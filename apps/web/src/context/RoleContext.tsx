@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { AuthUser, LoginResponse, User } from '../types';
-import { mockUsers } from '../mock/users';
 import { apiFetch, ApiError, tokenStore, UNAUTHORIZED_EVENT, USE_MOCK } from '../lib/api';
+import { loadMockUsers } from '../services/dashboardService';
 
 interface RoleContextValue {
   currentUser: AuthUser | null;
@@ -11,7 +11,7 @@ interface RoleContextValue {
   /** 帳密錯誤時丟出 ApiError */
   login: (username: string, password: string) => Promise<AuthUser>;
   logout: () => void;
-  // ↓ 帳號管理與角色切換目前仍使用 mock 資料（帳號管理 API 在後端第 6 步）
+  // ↓ 展示站（mock）專用：demo 帳號清單、免密碼切換身分。API 模式下 allUsers 為空陣列
   allUsers: User[];
   setCurrentUser: (user: AuthUser) => void;
   updateUser: (updated: User) => void;
@@ -24,7 +24,12 @@ const stripPassword = ({ password: _password, ...u }: User): AuthUser => u;
 export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [restoring, setRestoring] = useState(!USE_MOCK && tokenStore.get() !== null);
-  const [allUsers, setAllUsers] = useState<User[]>(mockUsers);
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+
+  // 展示站：載入 demo 帳號（正式版建置時這段會被移除，不會打包假資料）
+  useEffect(() => {
+    if (USE_MOCK) loadMockUsers().then(setAllUsers);
+  }, []);
 
   const logout = useCallback(() => {
     tokenStore.clear();
@@ -48,7 +53,8 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (username: string, password: string): Promise<AuthUser> => {
     if (USE_MOCK) {
-      const user = allUsers.find((u) => u.username === username.trim());
+      const users = allUsers.length ? allUsers : await loadMockUsers();
+      const user = users.find((u) => u.username === username.trim());
       if (!user || user.password !== password) throw new ApiError(401, '帳號或密碼錯誤');
       const authUser = stripPassword(user);
       setCurrentUser(authUser);

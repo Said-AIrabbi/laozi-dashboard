@@ -125,6 +125,39 @@ describe('API (e2e)', () => {
     });
   });
 
+  describe('報表（第 3 步：目前為示範資料）', () => {
+    it('期間列表', async () => {
+      const res = await get('/api/periods', 'manager').expect(200);
+      expect(res.body).toEqual({ periods: ['2026-02', '2026-01', '2025-12'], openPeriod: '2026-02' });
+    });
+
+    it('平鎮店 2026-02 月報與客戶 Excel 一致', async () => {
+      const res = await get('/api/stores/s-pz/detail?period=2026-02', 'manager').expect(200);
+      expect(res.body).toMatchObject({ storeId: 's-pz', period: '2026-02', revenue: 312734 });
+    });
+
+    it('店長查別家月報：403', async () => {
+      await get('/api/stores/s-ty/detail?period=2026-02', 'manager').expect(403);
+    });
+
+    it('期間格式錯誤：400；沒有資料的月份：404', async () => {
+      await get('/api/stores/s-pz/detail?period=2026-13', 'manager').expect(400);
+      await get('/api/stores/s-pz/detail?period=2020-01', 'manager').expect(404);
+    });
+
+    it('總覽資料依範圍過濾', async () => {
+      const ids = async (path: string, who: string) =>
+        (await get(path, who).expect(200)).body.map((r: { storeId: string }) => r.storeId).sort();
+      expect(await ids('/api/monthly?period=2026-02', 'admin')).toHaveLength(6);
+      expect(await ids('/api/monthly?period=2026-02', 'supervisor')).toEqual(['s-bd', 's-pz', 's-ty', 's-zl']);
+      expect(await ids('/api/details?period=2026-02', 'manager')).toEqual(['s-pz']);
+    });
+
+    it('沒帶 period：400', async () => {
+      await get('/api/monthly', 'admin').expect(400);
+    });
+  });
+
   // 放最後：會用光這個 IP 本分鐘的登入次數
   describe('防暴力破解', () => {
     it('同一 IP 一分鐘內連續登入失敗，最後回 429', async () => {

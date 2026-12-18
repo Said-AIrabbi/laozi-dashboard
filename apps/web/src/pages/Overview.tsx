@@ -1,10 +1,12 @@
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, Select, Row, Col, Button, Space, Divider, Typography, Tabs } from 'antd';
+import { Card, Select, Row, Col, Button, Space, Divider, Typography, Tabs, Spin } from 'antd';
 import { useRole } from '../context/RoleContext';
-import { dashboardService } from '../services/dashboardService';
+import { dataSource } from '../services/dashboardService';
+import { useAsync } from '../lib/useAsync';
+import { PageError, PageLoading } from '../components/PageStatus';
 import { getLockedRegionIds } from '../lib/permissions';
-import type { StoreDetail, StoreMonthly, Store } from '../types';
+import type { StoreDetail, StoreMonthly, Store, Region } from '../types';
 import { useSettings } from '../context/SettingsContext';
 import AppHeader from '../components/AppHeader';
 import RevenueBarChart from '../components/RevenueBarChart';
@@ -100,24 +102,85 @@ function MallOverviewSection({
   );
 }
 
+/** 路由元件：載入資料後交給 OverviewView 呈現 */
 export default function Overview() {
+  const currentUser = useRole().currentUser!;
+
+  // 不隨期間變動的資料：期間清單、看得到的分區與門市
+  const meta = useAsync(async () => {
+    const ds = await dataSource();
+    const [periods, regions, stores] = await Promise.all([
+      ds.getPeriods(),
+      ds.getRegions(currentUser),
+      ds.getStores(currentUser),
+    ]);
+    return { periods: periods.periods, regions, stores };
+  }, [currentUser.id]);
+
+  const [selectedPeriod, setPeriod] = useState<string>();
+  const period = selectedPeriod ?? meta.data?.periods[0];
+
+  // 隨期間變動的資料：各店摘要與完整月報
+  const report = useAsync(async () => {
+    if (!period) return undefined;
+    const ds = await dataSource();
+    const [monthly, details] = await Promise.all([
+      ds.getMonthly(currentUser, period),
+      ds.getDetails(currentUser, period),
+    ]);
+    return { monthly, details };
+  }, [currentUser.id, period]);
+
+  const error = meta.error ?? report.error;
+  if (error) return <PageError error={error} />;
+  if (!meta.data || !report.data || !period) return <PageLoading />;
+
+  return (
+    <OverviewView
+      periods={meta.data.periods}
+      regions={meta.data.regions}
+      visibleStores={meta.data.stores}
+      period={period}
+      setPeriod={setPeriod}
+      allMonthly={report.data.monthly}
+      allDetails={report.data.details}
+      loading={report.loading}
+    />
+  );
+}
+
+function OverviewView({
+  periods,
+  regions,
+  visibleStores,
+  period,
+  setPeriod,
+  allMonthly,
+  allDetails,
+  loading,
+}: {
+  periods: string[];
+  regions: Region[];
+  visibleStores: Store[];
+  period: string;
+  setPeriod: (p: string) => void;
+  allMonthly: StoreMonthly[];
+  allDetails: StoreDetail[];
+  /** 切換期間後新資料載入中（畫面先保留舊資料） */
+  loading: boolean;
+}) {
   const navigate = useNavigate();
   const { thresholds } = useSettings();
   const { currentUser: currentUserNullable } = useRole();
   const currentUser = currentUserNullable!;
 
-  const regions = dashboardService.getRegions();
-  const periods  = dashboardService.getPeriods();
   const lockedRegionIds = getLockedRegionIds(currentUser);
 
-  const [period,      setPeriod]      = useState(periods[0]);
   const [regionId,    setRegionId]    = useState<string>(
     lockedRegionIds.length > 0 ? lockedRegionIds[0] : 'all',
   );
   const [mallStoreId, setMallStoreId] = useState<string>('');
   const effectiveRegionId = lockedRegionIds.length > 0 ? lockedRegionIds[0] : regionId;
-  const allMonthly    = dashboardService.getMonthlyData(period, currentUser);
-  const visibleStores = dashboardService.getVisibleStores(currentUser);
 
   const filtered = useMemo(() => {
     let rows = allMonthly;
@@ -137,7 +200,6 @@ export default function Overview() {
   );
 
   // Keep same x-axis order as the 4 main charts
-  const allDetails = dashboardService.getVisibleDetails(currentUser, period);
   const sortedDetails = filtered
     .map((m) => allDetails.find((d) => d.storeId === m.storeId))
     .filter((d): d is StoreDetail => d !== undefined);
@@ -175,6 +237,7 @@ export default function Overview() {
         <Space wrap>
           <Text style={{ fontSize: 13 }}>期間</Text>
           <Select value={period} onChange={setPeriod} options={periodOptions} style={{ width: 130 }} />
+          {loading && <Spin size="small" />}
           <Text style={{ fontSize: 13 }}>區域</Text>
           <Select
             value={effectiveRegionId}

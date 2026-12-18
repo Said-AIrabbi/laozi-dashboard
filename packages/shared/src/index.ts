@@ -178,3 +178,13 @@ export interface LoginResponse {
   accessToken: string;
   user: AuthUser;
 }
+
+// ─── 報表 API ────────────────────────────────────────────
+
+/** GET /api/periods 的回應 */
+export interface PeriodsResponse {
+  /** 可選期間，新 → 舊，格式 YYYY-MM */
+  periods: string[];
+  /** 尚未月結、可編輯的期間；其他期間唯讀 */
+  openPeriod: string;
+}

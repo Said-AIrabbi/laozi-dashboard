@@ -23,3 +23,9 @@ export function fmtPeriod(p: string): string {
   const [y, m] = p.split('-');
   return `${y} 年 ${parseInt(m, 10)} 月`;
 }
+
+/** 上一個月份：'2026-01' → '2025-12' */
+export function prevPeriod(p: string): string {
+  const [y, m] = p.split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}

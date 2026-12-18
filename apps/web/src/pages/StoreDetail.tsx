@@ -19,7 +19,9 @@ import {
 import { ArrowLeftOutlined, DownloadOutlined, PlusOutlined, DeleteOutlined, LockOutlined } from '@ant-design/icons';
 import { exportStoreDetailExcel } from '../lib/exportExcel';
 import { useRole } from '../context/RoleContext';
-import { dashboardService } from '../services/dashboardService';
+import { dataSource } from '../services/dashboardService';
+import { useAsync } from '../lib/useAsync';
+import { PageError, PageLoading } from '../components/PageStatus';
 import type {
   QualitativeReport,
   MetricCompare,
@@ -33,7 +35,7 @@ import type {
 import { useSettings } from '../context/SettingsContext';
 import { COLORS, achievementColor } from '../lib/colors';
 import { fmtNumber, fmtPct, achievementRate } from '../lib/format';
-import { activityTotal, expenseTotal, fmtPeriod, voidSummary } from '../lib/metrics';
+import { activityTotal, expenseTotal, fmtPeriod, prevPeriod, voidSummary } from '../lib/metrics';
 import KpiCard from '../components/KpiCard';
 import TrendChart from '../components/TrendChart';
 import FoodCategoryChart from '../components/FoodCategoryChart';
@@ -76,12 +78,25 @@ const signed = (n: number, digits = 0) =>
 export default function StoreDetail() {
   const { storeId = '' } = useParams<{ storeId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const periods = dashboardService.getPeriods();
+  const currentUser = useRole().currentUser!;
   const qp = searchParams.get('period');
-  const period = qp && periods.includes(qp) ? qp : periods[0];
 
-  const store  = dashboardService.getStore(storeId);
-  const detail = dashboardService.getStoreDetail(storeId, period);
+  // 期間清單、門市資料、本月與上月月報一起載入
+  const state = useAsync(async () => {
+    const ds = await dataSource();
+    const { periods, openPeriod } = await ds.getPeriods();
+    const period = qp && periods.includes(qp) ? qp : periods[0];
+    const [stores, detail, prev] = await Promise.all([
+      ds.getStores(currentUser),
+      ds.getStoreDetail(currentUser, storeId, period),
+      ds.getStoreDetail(currentUser, storeId, prevPeriod(period)),
+    ]);
+    return { periods, openPeriod, period, store: stores.find((s) => s.id === storeId), detail, prev };
+  }, [currentUser.id, storeId, qp]);
+
+  if (state.error) return <PageError error={state.error} />;
+  if (!state.data) return <PageLoading />;
+  const { periods, openPeriod, period, store, detail, prev } = state.data;
 
   if (!store || !detail) {
     return (
@@ -97,8 +112,10 @@ export default function StoreDetail() {
       key={`${storeId}|${period}`}
       store={store}
       detail={detail}
+      prev={prev}
       period={period}
       periods={periods}
+      openPeriod={openPeriod}
       onPeriodChange={(p) => setSearchParams({ period: p }, { replace: true })}
     />
   );
@@ -107,14 +124,20 @@ export default function StoreDetail() {
 function StoreDetailView({
   store,
   detail,
+  prev,
   period,
   periods,
+  openPeriod,
   onPeriodChange,
 }: {
   store: Store;
   detail: StoreDetailData;
+  /** 上月月報（KPI「較上月」用）；沒有資料為 undefined */
+  prev: StoreDetailData | undefined;
   period: string;
   periods: string[];
+  /** 尚未月結的期間；其他期間唯讀 */
+  openPeriod: string;
   onPeriodChange: (p: string) => void;
 }) {
   const navigate = useNavigate();
@@ -127,7 +150,7 @@ function StoreDetailView({
   const [messageApi, contextHolder] = message.useMessage();
 
   const periodLabel      = fmtPeriod(period);
-  const isClosed         = period !== dashboardService.getOpenPeriod();  // 已月結 → 唯讀
+  const isClosed         = period !== openPeriod;  // 已月結 → 唯讀
   const isManager        = currentUser.role === 'manager';
   const canEdit          = isManager && !isClosed;
   const managerMultiStore = isManager && (currentUser.storeIds ?? []).length > 1;
@@ -138,7 +161,6 @@ function StoreDetailView({
   const achieveColor = achievementColor(rate);
 
   // ── vs 上月 ──────────────────────────────────────────────────────
-  const prev = dashboardService.getPrevStoreDetail(store.id, period);
   const revDelta    = prev ? detail.revenue - prev.revenue : undefined;
   const guestsDelta = prev ? detail.guests - prev.guests : undefined;
   const spendDelta  = prev ? detail.avgSpend - prev.avgSpend : undefined;

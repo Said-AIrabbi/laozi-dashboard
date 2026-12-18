@@ -27,7 +27,10 @@ import {
 } from '@ant-design/icons';
 import { useRole } from '../context/RoleContext';
 import { useSettings } from '../context/SettingsContext';
-import { dashboardService } from '../services/dashboardService';
+import { dataSource } from '../services/dashboardService';
+import { useAsync } from '../lib/useAsync';
+import { USE_MOCK } from '../lib/api';
+import { PageError, PageLoading } from '../components/PageStatus';
 import type { User, Role, Store, Region } from '../types';
 import { COLORS } from '../lib/colors';
 
@@ -65,11 +68,51 @@ type StoreFormValues = {
   supervisorId?: string;
 };
 
+/**
+ * 路由元件：載入帳號、門市、分區後交給 AdminUsersView。
+ * ⚠ 目前頁面上的新增／修改只存在瀏覽器裡，重新整理就消失；後端第 6 步才會真正儲存。
+ */
 export default function AdminUsers() {
+  const { currentUser, allUsers } = useRole();
+  const isAdmin = currentUser?.role === 'admin';
+
+  const state = useAsync(async () => {
+    if (!isAdmin) return undefined;
+    const ds = await dataSource();
+    const [users, stores, regions] = await Promise.all([
+      // 展示站：沿用登入狀態裡的帳號清單，頁面上的修改才能用來登入
+      USE_MOCK ? Promise.resolve(allUsers) : ds.getUsers(),
+      ds.getStores(currentUser!),
+      ds.getRegions(currentUser!),
+    ]);
+    return { users, stores, regions };
+  }, [currentUser?.id]);
+
+  if (!isAdmin) {
+    return (
+      <div style={{ padding: 60, textAlign: 'center', color: '#aaa' }}>
+        僅管理者可存取此頁面
+      </div>
+    );
+  }
+  if (state.error) return <PageError error={state.error} />;
+  if (!state.data) return <PageLoading />;
+  return <AdminUsersView initialUsers={state.data.users} initialStores={state.data.stores} initialRegions={state.data.regions} />;
+}
+
+function AdminUsersView({
+  initialUsers,
+  initialStores,
+  initialRegions,
+}: {
+  initialUsers: User[];
+  initialStores: Store[];
+  initialRegions: Region[];
+}) {
   const navigate = useNavigate();
-  const { currentUser, allUsers, updateUser } = useRole();
+  const { currentUser, updateUser } = useRole();
   const { thresholds, setThresholds } = useSettings();
-  const [localUsers, setLocalUsers] = useState<User[]>(allUsers);
+  const [localUsers, setLocalUsers] = useState<User[]>(initialUsers);
 
   // Local editable copies of thresholds
   const [foodMin,  setFoodMin]  = useState(thresholds.food.min);
@@ -82,8 +125,8 @@ export default function AdminUsers() {
   const [messageApi, contextHolder] = message.useMessage();
 
   // ── 門市 / 分區管理 ──────────────────────────────────────
-  const [localStores, setLocalStores] = useState<Store[]>(dashboardService.getAllStores());
-  const [localRegions, setLocalRegions] = useState<Region[]>(dashboardService.getRegions());
+  const [localStores, setLocalStores] = useState<Store[]>(initialStores);
+  const [localRegions, setLocalRegions] = useState<Region[]>(initialRegions);
   const [storeEditTarget, setStoreEditTarget] = useState<Store | null>(null);
   const [isAddingStore, setIsAddingStore] = useState(false);
   const [newRegionName, setNewRegionName] = useState('');

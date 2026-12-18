@@ -1,6 +1,6 @@
 # 荖子鍋營運 BI Dashboard — 規格書
 
-> 版本：v1.5　最後更新：2026-12-18（對齊 PRD v2.7）
+> 版本：v1.6　最後更新：2026-12-18（對齊 PRD v2.7）
 
 ---
 
@@ -56,9 +56,11 @@ laozi-dashboard/
 ├── package.json               # workspace 根：dev / build / typecheck 指令
 ├── pnpm-workspace.yaml
 ├── apps/
-│   └── web/                   # 前端（本規格書描述的對象，以下 src/ 皆指 apps/web/src/）
+│   ├── web/                   # 前端（本規格書描述的對象，以下 src/ 皆指 apps/web/src/）
+│   └── api/                   # 後端（NestJS + Prisma + PostgreSQL）
 ├── packages/
-│   └── shared/src/index.ts    # 前後端共用的型別與常數（原 src/types）
+│   ├── shared/src/index.ts    # 前後端共用的型別與常數（原 src/types）
+│   └── demo-data/src/         # 示範假資料（原 src/mock）：展示站與後端過渡期共用
 └── docs/PRD.md
 ```
 
@@ -86,14 +88,10 @@ src/
 │   └── exportExcel.ts         # Excel 匯出實作（ExcelJS）
 │
 ├── services/
-│   └── dashboardService.ts    # 資料存取層（封裝 mock）
-│
-├── mock/
-│   ├── regions.ts             # 分區資料
-│   ├── stores.ts              # 門市資料
-│   ├── users.ts               # 使用者帳號
-│   ├── monthly.ts             # 各店各月摘要數據
-│   └── storeDetails.ts        # 各店月報完整資料
+│   ├── dataSource.ts          # 資料來源介面（全部非同步）
+│   ├── apiSource.ts           # 實作：呼叫後端 /api/*
+│   ├── mockSource.ts          # 實作：@laozi/demo-data（僅 mock 模式動態載入）
+│   └── dashboardService.ts    # dataSource()：依 VITE_USE_MOCK 回傳其中一個
 │
 ├── pages/
 │   ├── Login.tsx              # 登入頁
@@ -492,7 +490,7 @@ manager + 單店 → /store/:storeId
 - 副標：店長姓名
 - 右側：**匯出 Excel** 按鈕（匯出所選期間）
 
-**編輯權限：** 店長僅能編輯**未月結的當月**（`dashboardService.getOpenPeriod()`）之商場競爭與店長填報；過往月份所有角色唯讀。切換期間時以 `key` 重新掛載，未儲存的編輯內容會重置。
+**編輯權限：** 店長僅能編輯**未月結的當月**（`getPeriods().openPeriod`）之商場競爭與店長填報；過往月份所有角色唯讀。切換期間時以 `key` 重新掛載，未儲存的編輯內容會重置。
 
 **A 區：KPI 卡片（6 格）**
 
@@ -506,7 +504,7 @@ manager + 單店 → /store/:storeId
 | 客單價 | NT$ | vs 上月 delta |
 | 會員消費佔比 | % | vs 上月 delta |
 
-所有「vs 上月」delta 皆取上一個月份的實際月報計算（`dashboardService.getPrevStoreDetail`）。
+所有「vs 上月」delta 皆取上一個月份的實際月報計算（`getStoreDetail(user, storeId, prevPeriod(period))`）。
 
 **B 區：兩欄並排**
 
@@ -798,24 +796,26 @@ removeRecord(id: string): void
 
 ## 9. 服務層
 
-**`src/services/dashboardService.ts`**
+頁面以 `const ds = await dataSource()` 取得資料來源，所有方法皆回傳 Promise；頁面分成「路由元件（以 `useAsync` 載入、顯示 `PageLoading`／`PageError`）」與「View 元件（接收已載入的資料）」兩層。
 
-| 方法 | 說明 |
-|---|---|
-| `getRegions()` | 取得所有分區 |
-| `getAllStores()` | 取得所有門市 |
-| `getVisibleStores(user)` | 依角色過濾可見門市 |
-| `getMonthlyData(period, user)` | 取得可見門市的指定月份摘要 |
-| `getStoreDetail(storeId, period?)` | 取得單店指定月份完整月報（預設最新月） |
-| `getPrevStoreDetail(storeId, period)` | 取得上一個月月報（KPI「較上月」用） |
-| `getStore(storeId)` | 取得單店基本資料 |
-| `getPeriods()` | 取得可選月份清單（新 → 舊：2026-02、2026-01、2025-12） |
-| `getOpenPeriod()` | 未月結、可編輯的期間（最新月） |
-| `getVisibleDetails(user, period?)` | 取得可見門市指定月份的所有月報 |
+**`DataSource`（`src/services/dataSource.ts`）**
 
-**Mock 資料（`src/mock/storeDetails.ts`）：** 以門市設定＋季節係數產生 2025-01～2026-02 時間軸，任一月份皆可產出完整 `StoreDetail`（決定性雜訊，切換期間數字不跳動）。平鎮店 2026-02／2026-01／2025-02 等數字依客戶原始月會議 Excel 覆寫。2025-12 無去年同期資料，用於驗證「首年顯示 —」。`mock/monthly.ts` 由月報派生，兩者數字一致。
+| 方法 | 對應後端 API | 說明 |
+|---|---|---|
+| `getPeriods()` | `GET /api/periods` | `{ periods, openPeriod }`：可選月份（新 → 舊）與未月結期間 |
+| `getRegions(user)` | `GET /api/regions` | 看得到的分區 |
+| `getStores(user)` | `GET /api/stores` | 看得到的門市 |
+| `getMonthly(user, period)` | `GET /api/monthly?period=` | 看得到的門市當月摘要 |
+| `getDetails(user, period)` | `GET /api/details?period=` | 看得到的門市當月完整月報 |
+| `getStoreDetail(user, storeId, period)` | `GET /api/stores/:id/detail?period=` | 單店月報；無資料回 `undefined`、無權限丟 `ApiError(403)`；上月比較以 `prevPeriod(period)` 再取一次 |
+| `getUsers()` | `GET /api/users` | 帳號列表（admin；API 模式不含密碼） |
+| `getStoresForImportCheck(user)` | `GET /api/stores` | 上傳頁「門市不符」示意檢查用（第 4 步改由後端判斷） |
 
-**`src/lib/metrics.ts`：** `voidSummary()`（作廢張數/金額）、`expenseTotal()`（其他支出合計）、`activityTotal()`、`fmtPeriod()`。
+API 模式下權限由後端依通行證過濾（`user` 參數不使用）；mock 模式在前端以 `getVisibleStores` 過濾。
+
+**Mock 資料（`packages/demo-data/src/storeDetails.ts`）：** 以門市設定＋季節係數產生 2025-01～2026-02 時間軸，任一月份皆可產出完整 `StoreDetail`（決定性雜訊，切換期間數字不跳動）。平鎮店 2026-02／2026-01／2025-02 等數字依客戶原始月會議 Excel 覆寫。2025-12 無去年同期資料，用於驗證「首年顯示 —」。`monthly.ts` 由月報派生，兩者數字一致。
+
+**`src/lib/metrics.ts`：** `voidSummary()`（作廢張數/金額）、`expenseTotal()`（其他支出合計）、`activityTotal()`、`fmtPeriod()`、`prevPeriod()`（上一個月份）。
 
 **`src/lib/permissions.ts`**
 
@@ -1013,5 +1013,6 @@ interface ImportRecord {
 | v1.3 | 2026-11-30 | 對齊 PRD v2.6：活動商品分析改為品項 × 份數（券別折讓改存 `coupons` 不呈現）；午間鍋改為離峰營收/占比；其他項目改為其他支出（雜支）＋作廢發票紀錄表，移除碎肉/員工餐/損耗蔬菜；新增發票數量、2 標獎金預估業績（待規則）、Google 評論數；StoreMonthly 新增 `lastYearRevenue`；StoreDetail 新增期間選擇器（`?period=`），過往月份唯讀；KPI 較上月改為實算；mock 依期間產生；全店明細表調整為 23 個可排序欄位；報表上傳頁區塊標號 A/B/C；Excel 匯出同步新版欄位 |
 | v1.4 | 2026-12-18 | 改為 pnpm workspaces monorepo：前端移至 `apps/web`，型別移至 `packages/shared`（`@laozi/shared`），為後端 `apps/api` 預留位置；補宣告 `@ant-design/icons`、`dayjs` 依賴；GitHub Pages 部署改用 pnpm 並從 `apps/web/dist` 發布 |
 | v1.5 | 2026-12-18 | 登入改接後端（JWT，存 sessionStorage，重新整理以 `/api/auth/me` 恢復）；新增 `VITE_USE_MOCK` 資料來源模式（Pages 展示站為 mock）；Demo 快速登入僅 mock 模式顯示；RoleSwitcher 僅 mock 模式；`currentUser` 型別改為不含密碼的 `AuthUser` |
+| v1.6 | 2026-12-18 | 資料改由後端 API 提供（第 3 步，後端暫回示範資料）：服務層改為非同步 `DataSource`（apiSource／mockSource），頁面加入載入中與錯誤／無權限頁；mock 資料移至 `packages/demo-data`，僅 mock 模式動態載入，正式版建置不含假資料與 demo 密碼 |
 
 *本規格書依程式碼狀態同步更新，如有後續功能迭代請同步維護。*

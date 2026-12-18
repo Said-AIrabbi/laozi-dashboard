@@ -6,7 +6,7 @@ import type {
   ExpenseItem,
   VoidInvoice,
   QualitativeReport,
-} from '../types';
+} from '@laozi/shared';
 
 /* ═══════════════════════════════════════════════════════════════════
  * Mock 月報產生器

@@ -1,5 +1,5 @@
-import type { StoreMonthly } from '../types';
-import { mockStoreDetails } from './storeDetails';
+import type { StoreMonthly } from '@laozi/shared';
+import { mockStoreDetails } from './storeDetails.js';
 
 /** 月摘要由月報 mock 派生，確保兩者數字一致 */
 export const mockMonthly: StoreMonthly[] = Object.values(mockStoreDetails).flatMap((byStore) =>

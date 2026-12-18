@@ -13,14 +13,16 @@ import {
 import AppHeader from '../components/AppHeader';
 import { useRole } from '../context/RoleContext';
 import { useImport } from '../context/ImportContext';
-import { getVisibleStores } from '../lib/permissions';
-import { mockStores } from '../mock/stores';
+import { dataSource } from '../services/dashboardService';
+import { useAsync } from '../lib/useAsync';
+import { PageError, PageLoading } from '../components/PageStatus';
 import { COLORS } from '../lib/colors';
-import type { ImportRecord, ImportStatus, ReportType } from '../types';
+import type { ImportRecord, ImportStatus, ReportType, Store } from '../types';
 
 /** Demo-only validation: infers common upload errors from the file name, since
  *  there's no real parsing backend yet. Mirrors the scenarios encoded in the seed data. */
 function validateFile(
+  knownStores: Store[],
   fileName: string,
   storeId: string,
   periodStr: string,
@@ -30,8 +32,8 @@ function validateFile(
     return { status: 'failed', failReason: '格式錯誤：不支援的檔案類型，請上傳 .xlsx / .xls / .csv' };
   }
 
-  const selectedStoreName = mockStores.find(s => s.id === storeId)?.name;
-  const otherStore = mockStores.find(
+  const selectedStoreName = knownStores.find(s => s.id === storeId)?.name;
+  const otherStore = knownStores.find(
     s => s.id !== storeId && fileName.includes(s.name) && !fileName.includes(selectedStoreName ?? '\0'),
   );
   if (otherStore) {
@@ -98,15 +100,32 @@ function StatusTag({ status }: { status: ImportStatus }) {
 
 /* ── Main page ──────────────────────────────────────────────────── */
 
+/** 路由元件：店長限定；載入門市後交給 ImportDataView */
 export default function ImportData() {
+  const { currentUser } = useRole();
+  const isManager = currentUser?.role === 'manager';
+  const state = useAsync(async () => {
+    if (!isManager) return undefined;
+    const ds = await dataSource();
+    const [stores, knownStores] = await Promise.all([
+      ds.getStores(currentUser!),
+      ds.getStoresForImportCheck(currentUser!),
+    ]);
+    return { stores, knownStores };
+  }, [currentUser?.id]);
+
+  if (!isManager) return <Navigate to="/" replace />;
+  if (state.error) return <PageError error={state.error} />;
+  if (!state.data) return <PageLoading />;
+  return <ImportDataView stores={state.data.stores} knownStores={state.data.knownStores} />;
+}
+
+function ImportDataView({ stores, knownStores }: { stores: Store[]; knownStores: Store[] }) {
   const { currentUser } = useRole();
   const { records, addRecord, updateRecord, removeRecord } = useImport();
   const navigate = useNavigate();
   const [messageApi, contextHolder] = message.useMessage();
 
-  if (currentUser?.role !== 'manager') return <Navigate to="/" replace />;
-
-  const stores = currentUser ? getVisibleStores(currentUser, mockStores) : [];
 
   const [selectedStore, setSelectedStore] = useState<string | undefined>(
     stores.length === 1 ? stores[0].id : undefined,
@@ -152,7 +171,7 @@ export default function ImportData() {
       }),
     );
 
-    const results = fileList.map(file => validateFile(file.name, selectedStore, periodStr));
+    const results = fileList.map(file => validateFile(knownStores, file.name, selectedStore, periodStr));
     setFileList([]);
 
     setTimeout(() => {
@@ -183,7 +202,7 @@ export default function ImportData() {
 
   const handleReimport = (record: ImportRecord) => {
     updateRecord(record.id, { status: 'parsing', failReason: undefined, uploadedAt: new Date().toISOString() });
-    const result = validateFile(record.fileName, record.storeId, record.period);
+    const result = validateFile(knownStores, record.fileName, record.storeId, record.period);
     setTimeout(() => updateRecord(record.id, result), 1500);
   };
 
@@ -193,7 +212,7 @@ export default function ImportData() {
       title: '門市',
       dataIndex: 'storeId',
       width: 80,
-      render: (id: string) => mockStores.find(s => s.id === id)?.name ?? id,
+      render: (id: string) => knownStores.find(s => s.id === id)?.name ?? id,
     },
     {
       title: '期間',
@@ -259,7 +278,7 @@ export default function ImportData() {
   ];
 
   /* ── Derived labels ─────────────────────────────────────────── */
-  const selectedStoreName = mockStores.find(s => s.id === selectedStore)?.name;
+  const selectedStoreName = knownStores.find(s => s.id === selectedStore)?.name;
   const completenessTitle =
     `B　本期報表到齊狀況` +
     (selectedStoreName ? ` — ${selectedStoreName}` : '') +

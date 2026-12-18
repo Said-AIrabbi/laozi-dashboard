@@ -10,6 +10,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@laozi/demo-data':
+        specifier: workspace:*
+        version: link:../../packages/demo-data
       '@laozi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -122,6 +125,9 @@ importers:
       '@ant-design/icons':
         specifier: ^5.6.1
         version: 5.6.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@laozi/demo-data':
+        specifier: workspace:*
+        version: link:../../packages/demo-data
       '@laozi/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -168,6 +174,16 @@ importers:
       vite:
         specifier: ^6.0.1
         version: 6.4.6(@types/node@24.19.5)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16)
+
+  packages/demo-data:
+    dependencies:
+      '@laozi/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      typescript:
+        specifier: ^5.6.2
+        version: 5.9.3
 
   packages/shared:
     devDependencies:

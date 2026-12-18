@@ -1,0 +1,16 @@
+{
+  // 編譯成 dist/ 給後端（Node）執行；前端與測試透過 "@laozi/source" 條件直接讀 src/
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": false
+  },
+  "include": ["src"]
+}

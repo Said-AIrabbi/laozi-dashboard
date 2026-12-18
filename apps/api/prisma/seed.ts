@@ -8,7 +8,8 @@
 import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient, type Role } from '../src/generated/prisma/client.js';
+import { mockRegions, mockStores, mockUsers } from '@laozi/demo-data';
+import { PrismaClient } from '../src/generated/prisma/client.js';
 
 if (process.env.NODE_ENV === 'production') {
   console.error('正式環境不可執行開發用種子資料');
@@ -19,41 +20,18 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
 });
 
-const regions = [
-  { id: 'r-ty', name: '桃園區' },
-  { id: 'r-hc', name: '新竹區' },
-];
-
-const stores = [
-  { id: 's-ty', name: '桃園店', regionId: 'r-ty', managerName: '林志明', mallName: '台茂購物中心' },
-  { id: 's-zl', name: '中壢店', regionId: 'r-ty', managerName: '陳怡君', mallName: '大江購物中心' },
-  { id: 's-zb', name: '竹北店', regionId: 'r-hc', managerName: '黃建宏', mallName: '遠東巨城' },
-  { id: 's-bd', name: '八德店', regionId: 'r-ty', managerName: '吳家瑋', mallName: '八德廣豐商場' },
-  { id: 's-pz', name: '平鎮店', regionId: 'r-ty', managerName: '王小明', mallName: '環球購物中心' },
-  { id: 's-hc', name: '新竹店', regionId: 'r-hc', managerName: '張雅婷', mallName: '新竹大遠百' },
-];
-
-const users: {
-  id: string;
-  username: string;
-  password: string;
-  name: string;
-  role: Role;
-  regionIds?: string[];
-  storeIds?: string[];
-}[] = [
-  { id: 'u-admin', username: 'admin', password: 'admin123', name: '系統管理員', role: 'admin' },
-  { id: 'u-director', username: 'director', password: 'dir123', name: '林總監', role: 'director' },
-  { id: 'u-sup', username: 'supervisor', password: 'sup123', name: '周督導', role: 'supervisor', regionIds: ['r-ty'] },
-  { id: 'u-mgr', username: 'manager', password: 'mgr123', name: '王小明', role: 'manager', storeIds: ['s-pz'] },
-];
+// 與前端展示站共用同一份示範資料
+const regions = mockRegions;
+const stores = mockStores;
+const users = mockUsers;
 
 async function main() {
   for (const r of regions) {
     await prisma.region.upsert({ where: { id: r.id }, update: r, create: r });
   }
   for (const s of stores) {
-    await prisma.store.upsert({ where: { id: s.id }, update: s, create: s });
+    const data = { ...s, mallName: s.mallName ?? null };
+    await prisma.store.upsert({ where: { id: s.id }, update: data, create: data });
   }
 
   for (const { password, regionIds = [], storeIds = [], ...u } of users) {
