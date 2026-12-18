@@ -1,6 +1,6 @@
 # 荖子鍋營運 BI Dashboard — 規格書
 
-> 版本：v1.3　最後更新：2026-11-30（對齊 PRD v2.6）
+> 版本：v1.4　最後更新：2026-12-18（對齊 PRD v2.7）
 
 ---
 
@@ -49,6 +49,21 @@
 
 ## 3. 目錄結構
 
+本 repo 為 pnpm workspaces monorepo：
+
+```
+laozi-dashboard/
+├── package.json               # workspace 根：dev / build / typecheck 指令
+├── pnpm-workspace.yaml
+├── apps/
+│   └── web/                   # 前端（本規格書描述的對象，以下 src/ 皆指 apps/web/src/）
+├── packages/
+│   └── shared/src/index.ts    # 前後端共用的型別與常數（原 src/types）
+└── docs/PRD.md
+```
+
+常用指令（在 repo 根目錄執行）：`pnpm install`、`pnpm dev`、`pnpm build`、`pnpm typecheck`。
+
 ```
 src/
 ├── App.tsx                    # 路由根元件、Provider 包覆
@@ -56,7 +71,7 @@ src/
 ├── index.css                  # 全域樣式
 │
 ├── types/
-│   └── index.ts               # 所有 TypeScript 型別定義
+│   └── index.ts               # 轉出 @laozi/shared 的型別（實際定義在 packages/shared）
 │
 ├── context/
 │   ├── RoleContext.tsx         # 登入狀態、使用者清單
@@ -989,5 +1004,6 @@ interface ImportRecord {
 | v1.1 | 2026-06-29 | 新增 director 角色；商場競爭分析功能（MallPieChart + MallTrendChart）；Overview 商場單店下拉選單；Store 新增 mallName；StoreDetail 新增 mall 資料；SGS稽核分數更名 |
 | v1.2 | 2026-06-29 | 新增報表上傳頁（ImportData）與 ImportContext；限定 manager 角色存取；AppHeader 加入入口按鈕；修正單店 manager 初始導向邏輯（僅在根路徑 `/` 觸發）；加入返回門市業績頁按鈕 |
 | v1.3 | 2026-11-30 | 對齊 PRD v2.6：活動商品分析改為品項 × 份數（券別折讓改存 `coupons` 不呈現）；午間鍋改為離峰營收/占比；其他項目改為其他支出（雜支）＋作廢發票紀錄表，移除碎肉/員工餐/損耗蔬菜；新增發票數量、2 標獎金預估業績（待規則）、Google 評論數；StoreMonthly 新增 `lastYearRevenue`；StoreDetail 新增期間選擇器（`?period=`），過往月份唯讀；KPI 較上月改為實算；mock 依期間產生；全店明細表調整為 23 個可排序欄位；報表上傳頁區塊標號 A/B/C；Excel 匯出同步新版欄位 |
+| v1.4 | 2026-12-18 | 改為 pnpm workspaces monorepo：前端移至 `apps/web`，型別移至 `packages/shared`（`@laozi/shared`），為後端 `apps/api` 預留位置；補宣告 `@ant-design/icons`、`dayjs` 依賴；GitHub Pages 部署改用 pnpm 並從 `apps/web/dist` 發布 |
 
 *本規格書依程式碼狀態同步更新，如有後續功能迭代請同步維護。*

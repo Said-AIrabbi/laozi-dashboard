@@ -1,0 +1,16 @@
+{
+  "name": "@laozi/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "前後端共用的型別與常數",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.2"
+  }
+}
