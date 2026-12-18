@@ -390,7 +390,7 @@ interface QualitativeReport {
 
 **功能：**
 - 帳號密碼表單驗證
-- Demo 快速登入按鈕（列出所有 Mock 使用者；僅 mock 模式與本機開發顯示）
+- Demo 快速登入按鈕（列出所有 Mock 使用者；僅 mock 模式顯示）
 - 角色標籤色彩顯示（管理者=深藍、督導=中藍、店長=綠）
 - 登入後依角色重導向
 
@@ -759,7 +759,7 @@ updateUser(user): void         // 更新使用者並同步當前登入者
 **資料來源模式**（`src/lib/api.ts`）：建置時 `VITE_USE_MOCK=1` 使用 mock（GitHub Pages 展示站、`pnpm dev:mock`）；否則呼叫後端 `/api/*`（`pnpm dev` 需同時執行 `pnpm dev:api`，Vite 會把 `/api` 轉給 `127.0.0.1:3000`）。
 
 - API 模式：`POST /api/auth/login` 取得 JWT，存於 `sessionStorage`（重新整理保持登入、關閉分頁即登出）；啟動時以 `GET /api/auth/me` 恢復登入；任何 API 回 401 即登出。
-- Demo 快速登入：僅 mock 模式與本機開發顯示，正式版建置不含此區塊。
+- Demo 快速登入：僅 mock 模式顯示；接後端時（本機開發、正式版）一律手動輸入帳密。
 - RoleSwitcher（免密碼切換身分）：僅 mock 模式顯示。
 
 ### SettingsContext
@@ -1012,6 +1012,6 @@ interface ImportRecord {
 | v1.2 | 2026-06-29 | 新增報表上傳頁（ImportData）與 ImportContext；限定 manager 角色存取；AppHeader 加入入口按鈕；修正單店 manager 初始導向邏輯（僅在根路徑 `/` 觸發）；加入返回門市業績頁按鈕 |
 | v1.3 | 2026-11-30 | 對齊 PRD v2.6：活動商品分析改為品項 × 份數（券別折讓改存 `coupons` 不呈現）；午間鍋改為離峰營收/占比；其他項目改為其他支出（雜支）＋作廢發票紀錄表，移除碎肉/員工餐/損耗蔬菜；新增發票數量、2 標獎金預估業績（待規則）、Google 評論數；StoreMonthly 新增 `lastYearRevenue`；StoreDetail 新增期間選擇器（`?period=`），過往月份唯讀；KPI 較上月改為實算；mock 依期間產生；全店明細表調整為 23 個可排序欄位；報表上傳頁區塊標號 A/B/C；Excel 匯出同步新版欄位 |
 | v1.4 | 2026-12-18 | 改為 pnpm workspaces monorepo：前端移至 `apps/web`，型別移至 `packages/shared`（`@laozi/shared`），為後端 `apps/api` 預留位置；補宣告 `@ant-design/icons`、`dayjs` 依賴；GitHub Pages 部署改用 pnpm 並從 `apps/web/dist` 發布 |
-| v1.5 | 2026-12-18 | 登入改接後端（JWT，存 sessionStorage，重新整理以 `/api/auth/me` 恢復）；新增 `VITE_USE_MOCK` 資料來源模式（Pages 展示站為 mock）；Demo 快速登入僅 mock／開發模式顯示；RoleSwitcher 僅 mock 模式；`currentUser` 型別改為不含密碼的 `AuthUser` |
+| v1.5 | 2026-12-18 | 登入改接後端（JWT，存 sessionStorage，重新整理以 `/api/auth/me` 恢復）；新增 `VITE_USE_MOCK` 資料來源模式（Pages 展示站為 mock）；Demo 快速登入僅 mock 模式顯示；RoleSwitcher 僅 mock 模式；`currentUser` 型別改為不含密碼的 `AuthUser` |
 
 *本規格書依程式碼狀態同步更新，如有後續功能迭代請同步維護。*

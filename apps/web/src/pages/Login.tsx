@@ -6,8 +6,9 @@ import { useRole } from '../context/RoleContext';
 import type { AuthUser, User } from '../types';
 import { ApiError, USE_MOCK } from '../lib/api';
 
-// Demo 帳號快速登入：只在展示站（mock）與本機開發顯示，客戶正式版不會出現
-const SHOW_DEMO_ACCOUNTS = USE_MOCK || import.meta.env.DEV;
+// Demo 帳號快速登入：只在展示站（mock）顯示。
+// 接後端時（本機開發、客戶正式版）一律手動輸入帳密，畫面與客戶看到的一致
+const SHOW_DEMO_ACCOUNTS = USE_MOCK;
 import { COLORS } from '../lib/colors';
 
 const { Title, Text } = Typography;
