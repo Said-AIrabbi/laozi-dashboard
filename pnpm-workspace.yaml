@@ -4,4 +4,6 @@ packages:
 
 # pnpm 10 預設不執行套件的安裝腳本；只允許建置工具需要的這幾個
 onlyBuiltDependencies:
+  - prisma
+  - "@prisma/engines"
   - esbuild

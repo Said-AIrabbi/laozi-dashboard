@@ -28,7 +28,8 @@ jobs:
           node-version: 20
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      # 展示站只需要前端：不裝後端套件（Prisma 等），也不需要資料庫
+      - run: pnpm install --frozen-lockfile --filter @laozi/web...
 
       - name: Build
         run: pnpm build

@@ -1,0 +1,108 @@
+// 荖子鍋 BI 後端資料表定義（對應 PRD §18）
+//
+// 命名慣例：
+//   - 程式裡用 camelCase（storeId），資料庫裡用 snake_case（store_id），由 @map / @@map 對應
+//   - 資料表名稱照 PRD：dim_* 是「維度表」（門市、分區、人員這類參考資料），
+//     fact_* 是「事實表」（每日營業額這類會不斷累積的數字，第 4 步才加）
+//
+// 修改這個檔案後，執行 `pnpm db:migrate` 產生 migration（資料表變更紀錄）並套用到資料庫。
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// 角色（PRD §4.1）
+enum Role {
+  admin // 系統管理：全部門市＋後台
+  director // 總監：全部門市，不可進後台
+  supervisor // 分區督導：指定分區內的門市
+  manager // 店長：指定門市
+
+  @@map("role")
+}
+
+/// 分區，例如桃園區、新竹區
+model Region {
+  id     String  @id
+  name   String  @unique
+  stores Store[]
+  scopes UserScope[]
+
+  @@map("dim_region")
+}
+
+/// 門市
+model Store {
+  id          String  @id
+  name        String  @unique
+  regionId    String  @map("region_id")
+  managerName String  @map("manager_name")
+  mallName    String? @map("mall_name")
+  /// 停業門市設為 false，歷史資料保留
+  active      Boolean @default(true)
+
+  region  Region       @relation(fields: [regionId], references: [id])
+  aliases StoreAlias[]
+  scopes  UserScope[]
+
+  @@index([regionId])
+  @@map("dim_store")
+}
+
+/// 門市在各來源系統中的名稱（PRD §15：POS、CRM、採購系統對同一家店的寫法可能不同）。
+/// 匯入報表時用它把檔案裡的門市名稱對應回 Store；對不上就擋下。
+model StoreAlias {
+  id      Int    @id @default(autoincrement())
+  storeId String @map("store_id")
+  /// 來源系統，例如 pos、crm、purchase
+  source  String
+  alias   String
+
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([source, alias])
+  @@map("dim_store_alias")
+}
+
+/// 系統使用者
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  name         String
+  /// 只存 bcrypt 雜湊，永遠不存明文密碼
+  passwordHash String   @map("password_hash")
+  role         Role
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  scopes UserScope[]
+
+  @@map("dim_user")
+}
+
+/// 使用者可看的資料範圍（PRD §18）。
+/// 督導：每個負責的分區一列（regionId 有值）；店長：每個負責的門市一列（storeId 有值）。
+/// admin / director 看全部，不需要列。
+/// 資料庫另有 CHECK 限制：regionId 與 storeId 必須剛好一個有值（見 migration SQL）。
+model UserScope {
+  id       Int     @id @default(autoincrement())
+  userId   String  @map("user_id")
+  regionId String? @map("region_id")
+  storeId  String? @map("store_id")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Restrict：還有人被指派到這個分區／門市時，不允許刪除它
+  region Region? @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  store  Store?  @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, regionId])
+  @@unique([userId, storeId])
+  @@index([userId])
+  @@map("user_scope")
+}
