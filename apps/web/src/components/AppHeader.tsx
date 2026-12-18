@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useRole } from '../context/RoleContext';
 import RoleSwitcher from './RoleSwitcher';
 import { COLORS } from '../lib/colors';
+import { USE_MOCK } from '../lib/api';
 
 const { Title } = Typography;
 
@@ -35,8 +36,8 @@ export default function AppHeader() {
       </Title>
 
       <Space size={12} wrap>
-        {/* Role switcher (demo only) */}
-        <RoleSwitcher />
+        {/* 角色切換：不用密碼就能切換身分，只在展示站（mock）提供 */}
+        {USE_MOCK && <RoleSwitcher />}
 
         {/* Report upload — manager only */}
         {currentUser?.role === 'manager' && (

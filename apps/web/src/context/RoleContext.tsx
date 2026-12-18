@@ -1,35 +1,77 @@
-import React, { createContext, useContext, useState } from 'react';
-import type { User } from '../types';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type { AuthUser, LoginResponse, User } from '../types';
 import { mockUsers } from '../mock/users';
+import { apiFetch, ApiError, tokenStore, UNAUTHORIZED_EVENT, USE_MOCK } from '../lib/api';
 
 interface RoleContextValue {
-  currentUser: User | null;
+  currentUser: AuthUser | null;
   isLoggedIn: boolean;
-  login: (user: User) => void;
+  /** 重新整理頁面後，正在用已存的通行證向後端確認身分 */
+  restoring: boolean;
+  /** 帳密錯誤時丟出 ApiError */
+  login: (username: string, password: string) => Promise<AuthUser>;
   logout: () => void;
+  // ↓ 帳號管理與角色切換目前仍使用 mock 資料（帳號管理 API 在後端第 6 步）
   allUsers: User[];
-  setCurrentUser: (user: User) => void;
+  setCurrentUser: (user: AuthUser) => void;
   updateUser: (updated: User) => void;
 }
 
 const RoleContext = createContext<RoleContextValue | null>(null);
 
+const stripPassword = ({ password: _password, ...u }: User): AuthUser => u;
+
 export function RoleProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [restoring, setRestoring] = useState(!USE_MOCK && tokenStore.get() !== null);
   const [allUsers, setAllUsers] = useState<User[]>(mockUsers);
 
-  const login = (user: User) => setCurrentUser(user);
-  const logout = () => setCurrentUser(null);
+  const logout = useCallback(() => {
+    tokenStore.clear();
+    setCurrentUser(null);
+  }, []);
+
+  // 重新整理後恢復登入：用 sessionStorage 裡的通行證問後端「我是誰」
+  useEffect(() => {
+    if (USE_MOCK || !tokenStore.get()) return;
+    apiFetch<AuthUser>('/auth/me')
+      .then(setCurrentUser)
+      .catch(() => tokenStore.clear())
+      .finally(() => setRestoring(false));
+  }, []);
+
+  // 任何 API 回 401（通行證過期、帳號被停用）就登出
+  useEffect(() => {
+    window.addEventListener(UNAUTHORIZED_EVENT, logout);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, logout);
+  }, [logout]);
+
+  const login = async (username: string, password: string): Promise<AuthUser> => {
+    if (USE_MOCK) {
+      const user = allUsers.find((u) => u.username === username.trim());
+      if (!user || user.password !== password) throw new ApiError(401, '帳號或密碼錯誤');
+      const authUser = stripPassword(user);
+      setCurrentUser(authUser);
+      return authUser;
+    }
+    const res = await apiFetch<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: username.trim(), password }),
+    });
+    tokenStore.set(res.accessToken);
+    setCurrentUser(res.user);
+    return res.user;
+  };
 
   const updateUser = (updated: User) => {
     setAllUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
     // If the updated user is the currently logged-in one, sync their session too
-    if (currentUser?.id === updated.id) setCurrentUser(updated);
+    if (currentUser?.id === updated.id) setCurrentUser(stripPassword(updated));
   };
 
   return (
     <RoleContext.Provider
-      value={{ currentUser, isLoggedIn: currentUser !== null, login, logout, allUsers, setCurrentUser, updateUser }}
+      value={{ currentUser, isLoggedIn: currentUser !== null, restoring, login, logout, allUsers, setCurrentUser, updateUser }}
     >
       {children}
     </RoleContext.Provider>

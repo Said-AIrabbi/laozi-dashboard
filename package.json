@@ -4,6 +4,7 @@
   "packageManager": "pnpm@10.32.1",
   "scripts": {
     "dev": "pnpm --filter @laozi/web dev",
+    "dev:mock": "pnpm --filter @laozi/web dev:mock",
     "dev:api": "pnpm --filter @laozi/api dev",
     "build": "pnpm --filter @laozi/web build",
     "build:api": "pnpm --filter @laozi/api build",

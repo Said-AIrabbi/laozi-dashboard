@@ -1,12 +1,12 @@
 import ReactECharts from 'echarts-for-react';
-import type { StoreDetail, Store, Region, User } from '../types';
+import type { StoreDetail, Store, Region, AuthUser } from '../types';
 import { fmtNumber } from '../lib/format';
 
 interface Props {
   details: StoreDetail[];
   stores: Store[];
   regions: Region[];
-  user: User;
+  user: AuthUser;
   onSliceClick?: (storeId?: string, regionId?: string) => void;
 }
 

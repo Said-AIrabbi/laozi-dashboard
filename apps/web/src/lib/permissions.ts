@@ -1,7 +1,7 @@
-import type { User, Store } from '../types';
+import type { AuthUser, Store } from '../types';
 
 /** Returns stores visible to the given user */
-export function getVisibleStores(user: User, allStores: Store[]): Store[] {
+export function getVisibleStores(user: AuthUser, allStores: Store[]): Store[] {
   if (user.role === 'admin' || user.role === 'director') return allStores;
   if (user.role === 'supervisor') {
     const regions = user.regionIds ?? [];
@@ -12,7 +12,7 @@ export function getVisibleStores(user: User, allStores: Store[]): Store[] {
 }
 
 /** Returns region IDs locked for this user (empty = not locked) */
-export function getLockedRegionIds(user: User): string[] {
+export function getLockedRegionIds(user: AuthUser): string[] {
   if (user.role === 'supervisor') return user.regionIds ?? [];
   return [];
 }

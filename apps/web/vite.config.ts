@@ -8,4 +8,11 @@ const repoName = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'hotpot-dashboa
 export default defineConfig({
   base: process.env.GITHUB_PAGES ? `/${repoName}/` : '/',
   plugins: [react()],
+  server: {
+    // 開發時把 /api 轉給本機後端（pnpm dev:api），瀏覽器看起來是同一個網站，跟正式環境一致
+    proxy: {
+      '/api': 'http://127.0.0.1:3000',
+      '/health': 'http://127.0.0.1:3000',
+    },
+  },
 })

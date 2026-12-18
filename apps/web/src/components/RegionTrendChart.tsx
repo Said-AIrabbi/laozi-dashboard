@@ -1,11 +1,11 @@
 import ReactECharts from 'echarts-for-react';
-import type { StoreDetail, Store, Region, User } from '../types';
+import type { StoreDetail, Store, Region, AuthUser } from '../types';
 
 interface Props {
   details: StoreDetail[];
   stores: Store[];
   regions: Region[];
-  user: User;
+  user: AuthUser;
 }
 
 const PALETTE = [

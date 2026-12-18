@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Spin } from 'antd';
 import zhTW from 'antd/locale/zh_TW';
 import { RoleProvider, useRole } from './context/RoleContext';
 import { SettingsProvider } from './context/SettingsContext';
@@ -12,8 +12,10 @@ import AdminUsers from './pages/AdminUsers';
 import ImportData from './pages/ImportData';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { isLoggedIn } = useRole();
+  const { isLoggedIn, restoring } = useRole();
   const location = useLocation();
+  // 重新整理後正在確認身分：先不要跳去登入頁
+  if (restoring) return <Spin fullscreen tip="載入中…" />;
   if (!isLoggedIn) {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }

@@ -35,6 +35,8 @@ jobs:
         run: pnpm build
         env:
           GITHUB_PAGES: '1'
+          # 展示站沒有後端，使用假資料
+          VITE_USE_MOCK: '1'
 
       # SPA fallback：直接開子路徑或重整時不會 404
       - run: cp apps/web/dist/index.html apps/web/dist/404.html

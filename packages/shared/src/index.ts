@@ -166,3 +166,15 @@ export interface ImportRecord {
   status: ImportStatus;
   failReason?: string;  // one-line reason shown when status isn't 'success'
 }
+
+// ─── 登入（後端 API 與前端共用）────────────────────────────
+
+/** 登入後的使用者資訊：不含密碼。regionIds / storeIds 來自後端 user_scope 表 */
+export type AuthUser = Omit<User, 'password'>;
+
+/** POST /api/auth/login 的回應 */
+export interface LoginResponse {
+  /** JWT 通行證：之後每個請求放在 Authorization: Bearer <token> */
+  accessToken: string;
+  user: AuthUser;
+}

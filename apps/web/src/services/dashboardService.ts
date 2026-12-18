@@ -1,4 +1,4 @@
-import type { Region, Store, StoreMonthly, StoreDetail, User } from '../types';
+import type { Region, Store, StoreMonthly, StoreDetail, AuthUser } from '../types';
 import { mockRegions } from '../mock/regions';
 import { mockStores } from '../mock/stores';
 import { mockMonthly } from '../mock/monthly';
@@ -20,11 +20,11 @@ export const dashboardService = {
     return mockStores;
   },
 
-  getVisibleStores(user: User): Store[] {
+  getVisibleStores(user: AuthUser): Store[] {
     return getVisibleStores(user, mockStores);
   },
 
-  getMonthlyData(period: string, user: User): StoreMonthly[] {
+  getMonthlyData(period: string, user: AuthUser): StoreMonthly[] {
     const visible = getVisibleStores(user, mockStores).map((s) => s.id);
     return mockMonthly.filter(
       (m) => m.period === period && visible.includes(m.storeId),
@@ -55,7 +55,7 @@ export const dashboardService = {
   },
 
   /** Returns full StoreDetail for every store visible to the user in the given period */
-  getVisibleDetails(user: User, period: string = LATEST_PERIOD): StoreDetail[] {
+  getVisibleDetails(user: AuthUser, period: string = LATEST_PERIOD): StoreDetail[] {
     return getVisibleStores(user, mockStores)
       .map((s) => mockStoreDetails[period]?.[s.id])
       .filter((d): d is StoreDetail => d !== undefined);

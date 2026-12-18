@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { Card, Form, Input, Button, Divider, Typography, message, Tag } from 'antd';
 import { UserOutlined, LockOutlined } from '@ant-design/icons';
 import { useRole } from '../context/RoleContext';
-import type { User } from '../types';
+import type { AuthUser, User } from '../types';
+import { ApiError, USE_MOCK } from '../lib/api';
+
+// Demo 帳號快速登入：只在展示站（mock）與本機開發顯示，客戶正式版不會出現
+const SHOW_DEMO_ACCOUNTS = USE_MOCK || import.meta.env.DEV;
 import { COLORS } from '../lib/colors';
 
 const { Title, Text } = Typography;
@@ -29,26 +33,24 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [messageApi, contextHolder] = message.useMessage();
 
-  const handleSubmit = ({ username, password }: { username: string; password: string }) => {
+  const doLogin = async (username: string, password: string) => {
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      const user = allUsers.find((u) => u.username === username.trim());
-      if (!user || user.password !== password) {
-        messageApi.error('帳號或密碼錯誤');
-        return;
-      }
-      login(user);
+    try {
+      const user = await login(username, password);
       redirectAfterLogin(user);
-    }, 600);
+    } catch (e) {
+      messageApi.error(e instanceof ApiError ? e.message : '登入失敗，請稍後再試');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleQuickLogin = (user: User) => {
-    login(user);
-    redirectAfterLogin(user);
-  };
+  const handleSubmit = ({ username, password }: { username: string; password: string }) =>
+    doLogin(username, password);
 
-  const redirectAfterLogin = (user: User) => {
+  const handleQuickLogin = (user: User) => doLogin(user.username, user.password);
+
+  const redirectAfterLogin = (user: AuthUser) => {
     if (user.role === 'manager' && (user.storeIds ?? []).length === 1) {
       navigate(`/store/${user.storeIds![0]}`, { replace: true });
     } else {
@@ -130,6 +132,7 @@ export default function Login() {
           </Form.Item>
         </Form>
 
+        {SHOW_DEMO_ACCOUNTS && (<>
         <Divider style={{ margin: '20px 0 16px' }}>
           <Text style={{ fontSize: 12, color: '#aaa' }}>Demo 帳號快速登入</Text>
         </Divider>
@@ -191,6 +194,7 @@ export default function Login() {
         >
           點擊上方列表可快速登入，密碼顯示於各列右側
         </Text>
+        </>)}
       </Card>
     </div>
   );
