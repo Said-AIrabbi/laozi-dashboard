@@ -25,3 +25,10 @@ npm-debug.log*
 
 # Claude Code session files
 .claude/
+
+# 客戶樣本檔（含薪資、姓名，絕不 commit）
+docs/**/*.xlsx
+docs/**/*.xls
+docs/**/*.xlsm
+docs/**/*.csv
+samples/
